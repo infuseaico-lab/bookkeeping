@@ -238,7 +238,13 @@ export default function ExpensesPage() {
           <section className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
             <Card className="flex flex-col p-6">
               <p className="text-[15px] font-medium text-slate-500">Spent</p>
-              <p className="figure-condensed mt-2 text-figure text-ink-900">{fmt.money(summary.spent)}</p>
+              {/* Sized to the narrow card: at most 2.5rem, smaller for long amounts, so it never touches the edge. */}
+              <p
+                className="figure-condensed mt-2 whitespace-nowrap leading-none text-ink-900"
+                style={{ fontSize: `min(2.5rem, ${Math.floor(400 / Math.max(fmt.money(summary.spent).length, 1))}px)` }}
+              >
+                {fmt.money(summary.spent)}
+              </p>
               <p className="mt-2 text-sm text-slate-500">
                 {summary.n} expense{summary.n === 1 ? '' : 's'}
               </p>
