@@ -1,0 +1,152 @@
+import type { InvoiceDocumentData } from '../lib/types';
+import { formatAddress, clientDisplayName } from '../lib/status';
+import { formatDate, formatMoney, methodLabel } from '../../shared/format';
+import { StatusBadge } from './ui';
+
+/** The invoice as the client sees it. Used by the invoice detail page and the public page. */
+export default function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
+  const { invoice: inv, items, business: biz, client, payments } = data;
+  const money = (c: number) => formatMoney(Number(c), biz.currency);
+  const date = (d: string) => formatDate(d, biz.date_format);
+  const clientName = clientDisplayName(client);
+  const contact = `${client.first_name} ${client.last_name}`.trim();
+  const hasTax = items.some((i) => Number(i.tax_rate) > 0);
+
+  return (
+    <div className="rounded-xl bg-white p-6 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200 sm:p-10">
+      <div className="flex flex-col-reverse justify-between gap-6 sm:flex-row">
+        <div>
+          {biz.logo_url ? <img src={biz.logo_url} alt={biz.business_name} className="mb-3 max-h-16 max-w-[200px] object-contain" /> : null}
+          <p className="text-base font-semibold text-slate-900">{biz.business_name}</p>
+          {formatAddress(biz).map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+          {biz.phone && <p>{biz.phone}</p>}
+          {biz.email && <p>{biz.email}</p>}
+          {biz.tax_id && <p className="mt-1 text-xs text-slate-500">Tax ID: {biz.tax_id}</p>}
+        </div>
+        <div className="sm:text-right">
+          <p className="text-3xl font-light tracking-tight text-slate-900">Invoice</p>
+          <p className="mt-1 font-medium text-slate-900">{inv.invoice_number}</p>
+          <div className="mt-2">
+            <StatusBadge status={data.display_status} />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Billed to</p>
+          <p className="mt-1 font-medium text-slate-900">{clientName}</p>
+          {client.company_name && contact && <p>{contact}</p>}
+          {formatAddress(client).map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+          {client.email && <p>{client.email}</p>}
+        </div>
+        <div className="space-y-2">
+          <Meta label="Issue date" value={date(inv.issue_date)} />
+          <Meta label="Due date" value={date(inv.due_date)} />
+          {inv.po_number && <Meta label="PO / Reference" value={inv.po_number} />}
+        </div>
+        <div className="sm:text-right">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Amount due</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{inv.status === 'void' ? money(0) : money(inv.balance_cents)}</p>
+        </div>
+      </div>
+
+      <div className="-mx-6 mt-8 overflow-x-auto sm:mx-0">
+        <table className="min-w-full">
+          <thead>
+            <tr className="border-b-2 border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <th className="px-6 py-2 text-left sm:pl-0">Description</th>
+              <th className="px-3 py-2 text-right">Qty</th>
+              <th className="px-3 py-2 text-right">Rate</th>
+              {hasTax && <th className="hidden px-3 py-2 text-right sm:table-cell">Tax</th>}
+              <th className="px-6 py-2 text-right sm:pr-0">Amount</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.map((it, i) => (
+              <tr key={it.id ?? i}>
+                <td className="whitespace-pre-wrap px-6 py-3 text-slate-900 sm:pl-0">{it.description}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{Number(it.quantity)}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{money(it.rate_cents)}</td>
+                {hasTax && <td className="hidden px-3 py-3 text-right text-slate-500 sm:table-cell">{Number(it.tax_rate) > 0 ? `${it.tax_name} ${Number(it.tax_rate)}%` : '—'}</td>}
+                <td className="px-6 py-3 text-right tabular-nums text-slate-900 sm:pr-0">{money(it.line_total_cents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-6 flex justify-end">
+        <dl className="w-full max-w-xs space-y-1.5">
+          <TotalRow label="Subtotal" value={money(inv.subtotal_cents)} />
+          {Number(inv.discount_cents) > 0 && (
+            <TotalRow label={inv.discount_type === 'percent' ? `Discount (${Number(inv.discount_percent)}%)` : 'Discount'} value={`−${money(inv.discount_cents)}`} />
+          )}
+          {Number(inv.tax_cents) > 0 && <TotalRow label="Tax" value={money(inv.tax_cents)} />}
+          <div className="border-t border-slate-200 pt-1.5">
+            <TotalRow label="Total" value={money(inv.total_cents)} strong />
+          </div>
+          {Number(inv.amount_paid_cents) > 0 && <TotalRow label="Amount paid" value={`−${money(inv.amount_paid_cents)}`} />}
+          <div className="rounded-lg bg-slate-50 px-3 py-2">
+            <TotalRow label="Balance due" value={inv.status === 'void' ? money(0) : money(inv.balance_cents)} strong />
+          </div>
+        </dl>
+      </div>
+
+      {payments.length > 0 && (
+        <div className="mt-8">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Payments received</p>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {payments.map((p, i) => (
+              <li key={i} className="flex justify-between py-1.5">
+                <span>
+                  {date(p.payment_date)} · {methodLabel(p.method)}
+                </span>
+                <span className="tabular-nums">{money(p.amount_cents)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(inv.notes || inv.terms) && (
+        <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-2">
+          {inv.notes && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Notes</p>
+              <p className="mt-1 whitespace-pre-wrap">{inv.notes}</p>
+            </div>
+          )}
+          {inv.terms && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Terms</p>
+              <p className="mt-1 whitespace-pre-wrap">{inv.terms}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function TotalRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between ${strong ? 'font-semibold text-slate-900' : ''}`}>
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}

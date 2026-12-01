@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply text-slate-900 antialiased;
+  }
+  input[type='date'] {
+    min-height: 2.25rem;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

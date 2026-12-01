@@ -1,0 +1,51 @@
+import { HttpError, appUrl, handler, json } from './_lib/env';
+import { adminClient, loadInvoiceDocument } from './_lib/supabase';
+import { stripe } from './_lib/stripe';
+
+/**
+ * POST /.netlify/functions/create-checkout   Body: { token }
+ * Creates a Stripe Checkout Session for the invoice's current balance.
+ * Public: the unguessable invoice token is the credential.
+ */
+export default handler(async (req) => {
+  if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+  const body = (await req.json().catch(() => null)) as { token?: string } | null;
+  const token = String(body?.token ?? '');
+
+  // Service role so we never expose drafts and always read the live balance.
+  const doc = await loadInvoiceDocument(adminClient(), token);
+  const inv = doc.invoice;
+  if (inv.status === 'draft') throw new HttpError(404, 'Invoice not found.');
+  if (!doc.business.stripe_enabled) throw new HttpError(400, 'Online payments are not enabled for this invoice.');
+  if (inv.status === 'void') throw new HttpError(400, 'This invoice has been voided.');
+  const balance = Number(inv.balance_cents);
+  if (balance <= 0) throw new HttpError(400, 'This invoice is already paid.');
+  if (balance < 50) throw new HttpError(400, 'The remaining balance is too small to pay by card.');
+
+  const base = appUrl(req);
+  const email = doc.client.email?.trim();
+  const session = await stripe().checkout.sessions.create({
+    mode: 'payment',
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: doc.business.currency.toLowerCase(),
+          unit_amount: balance,
+          product_data: {
+            name: `Invoice ${inv.invoice_number}`,
+            description: doc.business.business_name ? `Payment to ${doc.business.business_name}` : undefined,
+          },
+        },
+      },
+    ],
+    customer_email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined,
+    client_reference_id: inv.id,
+    metadata: { invoice_id: inv.id, invoice_number: inv.invoice_number },
+    payment_intent_data: { metadata: { invoice_id: inv.id, invoice_number: inv.invoice_number } },
+    success_url: `${base}/i/${token}?payment=success`,
+    cancel_url: `${base}/i/${token}?payment=cancelled`,
+  });
+  if (!session.url) throw new HttpError(502, 'Stripe did not return a checkout URL.');
+  return json(200, { url: session.url });
+});

@@ -1,0 +1,503 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { friendlyError } from '../lib/errors';
+import { centsToInput, parseDecimal, parseMoney } from '../lib/money';
+import { dueDateForTerms, todayISO } from '../lib/dates';
+import { clientDisplayName } from '../lib/status';
+import type { Client, Invoice, InvoiceItem, PaymentTerms, TaxRate } from '../lib/types';
+import { calcInvoice, type DiscountType } from '../../shared/calc';
+import { PAYMENT_TERMS } from '../../shared/format';
+import { useAccount, useAuth, useFormat } from '../context/AuthContext';
+import { useUI } from '../context/UIContext';
+import ClientFormModal from '../components/ClientFormModal';
+import { Button, Card, FormError, Icon, Input, PageHeader, PageLoader, Select, Textarea, cx } from '../components/ui';
+
+interface LineDraft {
+  key: string;
+  description: string;
+  quantity: string;
+  rate: string;
+  /** '' = no tax, a tax_rates.id, or 'snapshot' to keep the tax stored on the invoice */
+  taxKey: string;
+  snapshot?: { name: string; rate: number };
+}
+
+interface FormState {
+  client_id: string;
+  invoice_number: string;
+  issue_date: string;
+  due_date: string;
+  payment_terms: PaymentTerms;
+  po_number: string;
+  discount_type: DiscountType;
+  discount_value: string;
+  notes: string;
+  terms: string;
+}
+
+type Errors = Partial<Record<keyof FormState | 'items', string>> & { lines?: Record<string, Partial<Record<'description' | 'quantity' | 'rate', string>>> };
+
+let keySeq = 0;
+const newKey = () => `l${++keySeq}`;
+const blankLine = (): LineDraft => ({ key: newKey(), description: '', quantity: '1', rate: '', taxKey: '' });
+
+/** Remount on every navigation so /invoices/new?from=… always starts fresh. */
+export default function InvoiceEditorRoute() {
+  const location = useLocation();
+  return <InvoiceEditorPage key={location.key} />;
+}
+
+function InvoiceEditorPage() {
+  const { id } = useParams<{ id: string }>();
+  const [params] = useSearchParams();
+  const account = useAccount();
+  const { refreshAccount } = useAuth();
+  const fmt = useFormat();
+  const { toast } = useUI();
+  const navigate = useNavigate();
+
+  const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [taxRates, setTaxRates] = useState<TaxRate[]>([]);
+  const [existing, setExisting] = useState<Invoice | null>(null);
+  const [form, setForm] = useState<FormState>(() => ({
+    client_id: params.get('client') ?? '',
+    invoice_number: `${account.invoice_prefix}${String(account.next_invoice_number).padStart(4, '0')}`,
+    issue_date: todayISO(),
+    due_date: dueDateForTerms(todayISO(), account.default_payment_terms) ?? todayISO(),
+    payment_terms: account.default_payment_terms,
+    po_number: '',
+    discount_type: 'none',
+    discount_value: '',
+    notes: account.default_notes,
+    terms: account.default_terms,
+  }));
+  const [lines, setLines] = useState<LineDraft[]>([blankLine()]);
+  const [errors, setErrors] = useState<Errors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<null | 'save' | 'send'>(null);
+  const [addingClient, setAddingClient] = useState(false);
+  const loadedRef = useRef(false);
+
+  useEffect(() => {
+    if (loadedRef.current) return;
+    loadedRef.current = true;
+    (async () => {
+      const sourceId = id ?? params.get('from');
+      const [c, t, inv, items] = await Promise.all([
+        supabase.from('clients').select('*').order('company_name').order('last_name'),
+        supabase.from('tax_rates').select('id,name,rate').order('name'),
+        sourceId ? supabase.from('invoices').select('*').eq('id', sourceId).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        sourceId ? supabase.from('invoice_items').select('*').eq('invoice_id', sourceId).order('position') : Promise.resolve({ data: [], error: null }),
+      ]);
+      const rates = ((t.data as TaxRate[]) ?? []).map((r) => ({ ...r, rate: Number(r.rate) }));
+      setClients((c.data as Client[]) ?? []);
+      setTaxRates(rates);
+
+      const src = inv.data as Invoice | null;
+      if (sourceId && !src) {
+        setFormError('Invoice not found.');
+      } else if (src) {
+        const duplicating = !id;
+        if (!duplicating) setExisting(src);
+        setForm((f) => ({
+          ...f,
+          client_id: src.client_id,
+          invoice_number: duplicating ? f.invoice_number : src.invoice_number,
+          issue_date: duplicating ? f.issue_date : src.issue_date,
+          due_date: duplicating ? (dueDateForTerms(f.issue_date, src.payment_terms) ?? f.due_date) : src.due_date,
+          payment_terms: duplicating && src.payment_terms === 'custom' ? f.payment_terms : src.payment_terms,
+          po_number: src.po_number,
+          discount_type: src.discount_type,
+          discount_value:
+            src.discount_type === 'percent' ? String(Number(src.discount_percent)) : src.discount_type === 'fixed' ? centsToInput(Number(src.discount_fixed_cents)) : '',
+          notes: src.notes,
+          terms: src.terms,
+        }));
+        const srcItems = (items.data as InvoiceItem[]) ?? [];
+        if (srcItems.length) {
+          setLines(
+            srcItems.map((it) => {
+              const rate = Number(it.tax_rate);
+              const match = it.tax_rate_id ? rates.find((r) => r.id === it.tax_rate_id && r.rate === rate) : undefined;
+              return {
+                key: newKey(),
+                description: it.description,
+                quantity: String(Number(it.quantity)),
+                rate: centsToInput(Number(it.rate_cents)),
+                taxKey: match ? match.id : rate > 0 ? 'snapshot' : '',
+                snapshot: rate > 0 && !match ? { name: it.tax_name || 'Tax', rate } : undefined,
+              };
+            }),
+          );
+        }
+      }
+      setLoading(false);
+    })();
+  }, [id, params]);
+
+  // Parsed lines drive the live totals. Invalid inputs count as 0 until fixed.
+  const parsed = useMemo(
+    () =>
+      lines.map((l) => {
+        const tax = l.taxKey === 'snapshot' ? l.snapshot : taxRates.find((r) => r.id === l.taxKey);
+        return {
+          quantity: parseDecimal(l.quantity) ?? 0,
+          rate_cents: parseMoney(l.rate) ?? 0,
+          tax_rate: tax?.rate ?? 0,
+          tax_name: tax?.name ?? '',
+          tax_rate_id: l.taxKey && l.taxKey !== 'snapshot' ? l.taxKey : null,
+        };
+      }),
+    [lines, taxRates],
+  );
+
+  const discount = useMemo(() => {
+    const t = form.discount_type;
+    return {
+      type: t,
+      percent: t === 'percent' ? (parseDecimal(form.discount_value) ?? 0) : 0,
+      fixed_cents: t === 'fixed' ? (parseMoney(form.discount_value) ?? 0) : 0,
+    };
+  }, [form.discount_type, form.discount_value]);
+
+  const totals = useMemo(() => calcInvoice(parsed, discount), [parsed, discount]);
+  const amountPaid = existing ? Number(existing.amount_paid_cents) : 0;
+
+  // ----- form helpers -----
+  const setField = <K extends keyof FormState>(k: K, v: FormState[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
+  };
+
+  const onIssueDate = (v: string) =>
+    setForm((f) => ({ ...f, issue_date: v, due_date: (v && dueDateForTerms(v, f.payment_terms)) || f.due_date }));
+  const onTerms = (v: PaymentTerms) =>
+    setForm((f) => ({ ...f, payment_terms: v, due_date: dueDateForTerms(f.issue_date, v) ?? f.due_date }));
+  const onDueDate = (v: string) =>
+    setForm((f) => ({ ...f, due_date: v, payment_terms: dueDateForTerms(f.issue_date, f.payment_terms) === v ? f.payment_terms : 'custom' }));
+
+  const updateLine = (key: string, patch: Partial<LineDraft>) => {
+    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    if (errors.lines?.[key]) {
+      setErrors((e) => {
+        const ln = { ...e.lines };
+        const cur = { ...ln[key] };
+        for (const k of Object.keys(patch)) delete cur[k as 'description'];
+        ln[key] = cur;
+        return { ...e, lines: ln };
+      });
+    }
+  };
+  const removeLine = (key: string) => setLines((ls) => (ls.length === 1 ? [blankLine()] : ls.filter((l) => l.key !== key)));
+  const moveLine = (idx: number, delta: -1 | 1) =>
+    setLines((ls) => {
+      const j = idx + delta;
+      if (j < 0 || j >= ls.length) return ls;
+      const copy = [...ls];
+      [copy[idx], copy[j]] = [copy[j], copy[idx]];
+      return copy;
+    });
+
+  const validate = (): boolean => {
+    const e: Errors = { lines: {} };
+    if (!form.client_id) e.client_id = 'Choose a client.';
+    if (!form.invoice_number.trim()) e.invoice_number = 'Enter an invoice number.';
+    if (!form.issue_date) e.issue_date = 'Enter an issue date.';
+    if (!form.due_date) e.due_date = 'Enter a due date.';
+    else if (form.issue_date && form.due_date < form.issue_date) e.due_date = 'Due date cannot be before the issue date.';
+
+    const meaningful = lines.filter((l) => l.description.trim() || l.rate.trim());
+    if (meaningful.length === 0) e.items = 'Add at least one line item.';
+    for (const l of meaningful) {
+      const le: Partial<Record<'description' | 'quantity' | 'rate', string>> = {};
+      if (!l.description.trim()) le.description = 'Required';
+      if (parseDecimal(l.quantity) === null) le.quantity = 'Invalid';
+      const r = parseMoney(l.rate);
+      if (r === null || r < 0) le.rate = 'Invalid';
+      if (Object.keys(le).length) e.lines![l.key] = le;
+    }
+
+    if (form.discount_type === 'percent') {
+      const p = parseDecimal(form.discount_value);
+      if (p === null || p > 100) e.discount_value = 'Enter a percent between 0 and 100.';
+    } else if (form.discount_type === 'fixed') {
+      const c = parseMoney(form.discount_value);
+      if (c === null || c < 0) e.discount_value = 'Enter a valid amount.';
+    }
+
+    if (totals.total < amountPaid) e.items = `Total can't be less than the ${fmt.money(amountPaid)} already paid on this invoice.`;
+
+    const hasLineErrors = Object.keys(e.lines!).length > 0;
+    if (!hasLineErrors) delete e.lines;
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const submit = async (mode: 'save' | 'send', ev?: FormEvent) => {
+    ev?.preventDefault();
+    setFormError(null);
+    if (!validate()) {
+      setFormError('Please fix the highlighted fields.');
+      return;
+    }
+    setSaving(mode);
+    const items = lines
+      .map((l, i) => ({ l, p: parsed[i] }))
+      .filter(({ l }) => l.description.trim() || l.rate.trim())
+      .map(({ l, p }) => ({
+        description: l.description.trim(),
+        quantity: p.quantity,
+        rate_cents: p.rate_cents,
+        tax_rate_id: p.tax_rate_id,
+        tax_name: p.tax_name,
+        tax_rate: p.tax_rate,
+      }));
+    const payload = {
+      id: existing?.id ?? null,
+      client_id: form.client_id,
+      invoice_number: form.invoice_number.trim(),
+      issue_date: form.issue_date,
+      due_date: form.due_date,
+      payment_terms: form.payment_terms,
+      po_number: form.po_number.trim(),
+      discount_type: form.discount_type,
+      discount_percent: discount.percent,
+      discount_fixed_cents: discount.fixed_cents,
+      notes: form.notes,
+      terms: form.terms,
+      items,
+    };
+    const { data, error } = await supabase.rpc('save_invoice', { p: payload });
+    setSaving(null);
+    if (error) {
+      const msg = friendlyError(error);
+      if (msg.includes('invoice number')) setErrors((e) => ({ ...e, invoice_number: msg }));
+      setFormError(msg);
+      return;
+    }
+    if (!existing) void refreshAccount();
+    toast(existing ? 'Invoice saved' : 'Invoice created');
+    navigate(`/invoices/${data as string}${mode === 'send' ? '?send=1' : ''}`, { replace: true });
+  };
+
+  if (loading) return <PageLoader />;
+  if (existing?.status === 'void') {
+    return (
+      <Card className="p-8 text-center">
+        <p className="font-medium">Void invoices can't be edited.</p>
+        <Button className="mt-4" variant="secondary" onClick={() => navigate(`/invoices/${existing.id}`)}>
+          Back to invoice
+        </Button>
+      </Card>
+    );
+  }
+
+  const clientOptions = clients
+    .filter((c) => !c.archived || c.id === form.client_id)
+    .sort((a, b) => clientDisplayName(a).localeCompare(clientDisplayName(b)));
+  const selectedClient = clients.find((c) => c.id === form.client_id);
+  const lineErr = (key: string, f: 'description' | 'quantity' | 'rate') => errors.lines?.[key]?.[f];
+  const isDraft = !existing || existing.status === 'draft';
+
+  return (
+    <form onSubmit={(e) => submit('save', e)} noValidate>
+      <PageHeader
+        back={existing ? { to: `/invoices/${existing.id}`, label: existing.invoice_number } : { to: '/invoices', label: 'Invoices' }}
+        title={existing ? `Edit ${existing.invoice_number}` : params.get('from') ? 'Duplicate invoice' : 'New invoice'}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => navigate(-1)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant={isDraft ? 'secondary' : 'primary'} loading={saving === 'save'} disabled={!!saving}>
+              {isDraft ? 'Save draft' : 'Save'}
+            </Button>
+            {isDraft && (
+              <Button onClick={() => submit('send')} loading={saving === 'send'} disabled={!!saving}>
+                <Icon name="send" className="h-4 w-4" /> Save & send
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="space-y-6">
+        <FormError message={formError} />
+
+        <Card className="p-5 sm:p-6">
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div>
+              <Select label="Client" required value={form.client_id} onChange={(e) => setField('client_id', e.target.value)} error={errors.client_id}>
+                <option value="">Select a client…</option>
+                {clientOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {clientDisplayName(c)}
+                    {c.archived ? ' (archived)' : ''}
+                  </option>
+                ))}
+              </Select>
+              <button type="button" onClick={() => setAddingClient(true)} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+                <Icon name="plus" className="h-4 w-4" /> Add a new client
+              </button>
+              {selectedClient && (
+                <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {selectedClient.email || <span className="text-amber-700">No email on file — add one to send this invoice by email.</span>}
+                </div>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Invoice number" required value={form.invoice_number} onChange={(e) => setField('invoice_number', e.target.value)} error={errors.invoice_number} />
+              <Input label="PO / Reference" value={form.po_number} onChange={(e) => setField('po_number', e.target.value)} />
+              <Input label="Issue date" type="date" required value={form.issue_date} onChange={(e) => onIssueDate(e.target.value)} error={errors.issue_date} />
+              <Select label="Payment terms" value={form.payment_terms} onChange={(e) => onTerms(e.target.value as PaymentTerms)}>
+                {PAYMENT_TERMS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </Select>
+              <Input label="Due date" type="date" required value={form.due_date} onChange={(e) => onDueDate(e.target.value)} error={errors.due_date} wrapperClassName="sm:col-span-2" />
+            </div>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="border-b border-slate-100 px-5 py-3.5">
+            <h2 className="text-sm font-semibold text-slate-900">Line items</h2>
+          </div>
+          <div className="hidden grid-cols-[1fr_90px_120px_150px_110px_72px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
+            <span>Description</span>
+            <span>Qty</span>
+            <span>Rate</span>
+            <span>Tax</span>
+            <span className="text-right">Amount</span>
+            <span />
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {lines.map((l, i) => (
+              <li key={l.key} className="grid grid-cols-2 gap-3 px-5 py-4 md:grid-cols-[1fr_90px_120px_150px_110px_72px] md:items-start">
+                <Textarea
+                  aria-label="Description"
+                  placeholder="Description"
+                  rows={1}
+                  value={l.description}
+                  onChange={(e) => updateLine(l.key, { description: e.target.value })}
+                  error={lineErr(l.key, 'description')}
+                  wrapperClassName="col-span-2 md:col-span-1"
+                  className="min-h-[38px] resize-y"
+                />
+                <Input aria-label="Quantity" inputMode="decimal" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} error={lineErr(l.key, 'quantity')} />
+                <Input aria-label="Rate" inputMode="decimal" placeholder="0.00" value={l.rate} onChange={(e) => updateLine(l.key, { rate: e.target.value })} error={lineErr(l.key, 'rate')} />
+                <Select aria-label="Tax" value={l.taxKey} onChange={(e) => updateLine(l.key, { taxKey: e.target.value })} wrapperClassName="col-span-2 md:col-span-1">
+                  <option value="">No tax</option>
+                  {l.snapshot && (
+                    <option value="snapshot">
+                      {l.snapshot.name} ({l.snapshot.rate}%)
+                    </option>
+                  )}
+                  {taxRates.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.rate}%)
+                    </option>
+                  ))}
+                </Select>
+                <div className="flex items-center text-sm font-medium tabular-nums text-slate-900 md:justify-end md:pr-1 md:pt-2">
+                  <span className="mr-2 text-xs font-normal text-slate-500 md:hidden">Amount</span>
+                  {fmt.money(totals.lineTotals[i])}
+                </div>
+                <div className="flex items-center justify-end gap-0.5 md:pt-1">
+                  <IconBtn label="Move up" icon="chevron-up" disabled={i === 0} onClick={() => moveLine(i, -1)} />
+                  <IconBtn label="Move down" icon="chevron-down" disabled={i === lines.length - 1} onClick={() => moveLine(i, 1)} />
+                  <IconBtn label="Remove line" icon="trash" onClick={() => removeLine(l.key)} danger />
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="border-t border-slate-100 px-5 py-3">
+            <Button variant="ghost" size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>
+              <Icon name="plus" className="h-4 w-4" /> Add line
+            </Button>
+            {errors.items && <p className="mt-2 text-xs font-medium text-rose-600">{errors.items}</p>}
+            {taxRates.length === 0 && <p className="mt-2 text-xs text-slate-500">Tip: add tax rates in Settings to apply them to lines.</p>}
+          </div>
+        </Card>
+
+        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+          <Card className="space-y-4 p-5 sm:p-6">
+            <Textarea label="Notes" rows={3} value={form.notes} onChange={(e) => setField('notes', e.target.value)} hint="Shown on the invoice." />
+            <Textarea label="Terms" rows={3} value={form.terms} onChange={(e) => setField('terms', e.target.value)} />
+          </Card>
+
+          <Card className="p-5 sm:p-6">
+            <div className="mb-4 grid grid-cols-[1fr_1fr] gap-3">
+              <Select label="Discount" value={form.discount_type} onChange={(e) => setField('discount_type', e.target.value as DiscountType)}>
+                <option value="none">None</option>
+                <option value="percent">Percent (%)</option>
+                <option value="fixed">Fixed amount</option>
+              </Select>
+              {form.discount_type !== 'none' && (
+                <Input
+                  label={form.discount_type === 'percent' ? 'Percent' : `Amount (${fmt.currency})`}
+                  inputMode="decimal"
+                  value={form.discount_value}
+                  onChange={(e) => setField('discount_value', e.target.value)}
+                  error={errors.discount_value}
+                  placeholder={form.discount_type === 'percent' ? '10' : '0.00'}
+                />
+              )}
+            </div>
+            <dl className="space-y-2 text-sm">
+              <Row label="Subtotal" value={fmt.money(totals.subtotal)} />
+              {totals.discount > 0 && <Row label="Discount" value={`−${fmt.money(totals.discount)}`} />}
+              <Row label="Tax" value={fmt.money(totals.tax)} />
+              <div className="border-t border-slate-200 pt-2">
+                <Row label="Total" value={fmt.money(totals.total)} strong />
+              </div>
+              {amountPaid > 0 && <Row label="Amount paid" value={`−${fmt.money(amountPaid)}`} />}
+              <div className={cx('rounded-lg bg-slate-50 px-3 py-2', amountPaid > 0 ? '' : 'mt-1')}>
+                <Row label="Balance due" value={fmt.money(totals.total - amountPaid)} strong />
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </div>
+
+      <ClientFormModal
+        open={addingClient}
+        onClose={() => setAddingClient(false)}
+        onSaved={(c) => {
+          setClients((cs) => [...cs, c]);
+          setField('client_id', c.id);
+          setAddingClient(false);
+          toast('Client created');
+        }}
+      />
+    </form>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={cx('flex items-center justify-between', strong ? 'text-base font-semibold text-slate-900' : 'text-slate-600')}>
+      <dt>{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function IconBtn({ label, icon, onClick, disabled, danger }: { label: string; icon: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={cx('rounded-md p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent', danger ? 'hover:text-rose-600' : 'hover:text-slate-700')}
+    >
+      <Icon name={icon} className="h-4 w-4" />
+    </button>
+  );
+}

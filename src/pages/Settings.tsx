@@ -1,0 +1,442 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { friendlyError } from '../lib/errors';
+import { parseDecimal } from '../lib/money';
+import type { Account, TaxRate } from '../lib/types';
+import { CURRENCIES, DATE_FORMATS, PAYMENT_TERMS, formatDate, formatMoney } from '../../shared/format';
+import { useAccount, useAuth } from '../context/AuthContext';
+import { useUI } from '../context/UIContext';
+import { Button, Card, FormError, Icon, Input, PageHeader, Select, Textarea } from '../components/ui';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-4 border-b border-slate-200 py-8 first:pt-0 last:border-0 lg:grid-cols-[260px_1fr] lg:gap-8">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        <p className="mt-1 text-sm text-slate-500">{description}</p>
+      </div>
+      <Card className="p-5 sm:p-6">{children}</Card>
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const [params] = useSearchParams();
+  return (
+    <>
+      <PageHeader title="Settings" />
+      {params.get('welcome') && (
+        <div className="mb-6 rounded-xl bg-brand-50 px-5 py-4 text-sm text-brand-900 ring-1 ring-brand-200">
+          <strong>Welcome to Ledgerly!</strong> Add your business details and logo below — they appear on every invoice you send.
+        </div>
+      )}
+      <BusinessSection />
+      <InvoiceDefaultsSection />
+      <TaxRatesSection />
+      <PreferencesSection />
+      <OnlinePaymentsSection />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function useAccountForm<K extends keyof Account>(keys: K[]) {
+  const account = useAccount();
+  const { refreshAccount } = useAuth();
+  const { toast } = useUI();
+  const pick = () => Object.fromEntries(keys.map((k) => [k, account[k]])) as Pick<Account, K>;
+  const [form, setForm] = useState<Pick<Account, K>>(pick);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (patch: Partial<Account> = form) => {
+    setSaving(true);
+    setError(null);
+    const { error: err } = await supabase.from('accounts').update(patch).eq('id', account.id);
+    setSaving(false);
+    if (err) {
+      setError(friendlyError(err));
+      return false;
+    }
+    await refreshAccount();
+    toast('Settings saved');
+    return true;
+  };
+
+  const bind = (k: K) => ({
+    value: String(form[k] ?? ''),
+    onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value })),
+  });
+
+  return { account, form, setForm, save, saving, error, bind };
+}
+
+function BusinessSection() {
+  const { account, form, save, saving, error, bind } = useAccountForm([
+    'business_name',
+    'email',
+    'phone',
+    'tax_id',
+    'country',
+    'address_line1',
+    'address_line2',
+    'city',
+    'state',
+    'zip',
+  ]);
+  const { refreshAccount } = useAuth();
+  const { toast } = useUI();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!form.business_name.trim()) errs.business_name = 'Enter your business name.';
+    if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) errs.email = 'Enter a valid email address.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    await save();
+  };
+
+  const uploadLogo = async (file: File) => {
+    if (!['image/png', 'image/jpeg'].includes(file.type)) return toast('Logo must be a PNG or JPEG image.', 'error');
+    if (file.size > 2 * 1024 * 1024) return toast('Logo must be smaller than 2 MB.', 'error');
+    setUploading(true);
+    const path = `${account.id}/logo-${Date.now()}.${file.type === 'image/png' ? 'png' : 'jpg'}`;
+    const { error: upErr } = await supabase.storage.from('logos').upload(path, file, { upsert: true, contentType: file.type });
+    if (upErr) {
+      setUploading(false);
+      return toast(friendlyError(upErr), 'error');
+    }
+    const { data } = supabase.storage.from('logos').getPublicUrl(path);
+    const old = account.logo_url;
+    const { error: updErr } = await supabase.from('accounts').update({ logo_url: data.publicUrl }).eq('id', account.id);
+    setUploading(false);
+    if (updErr) return toast(friendlyError(updErr), 'error');
+    await removeStoredLogo(old);
+    await refreshAccount();
+    toast('Logo updated');
+  };
+
+  const removeLogo = async () => {
+    const old = account.logo_url;
+    const { error: err } = await supabase.from('accounts').update({ logo_url: null }).eq('id', account.id);
+    if (err) return toast(friendlyError(err), 'error');
+    await removeStoredLogo(old);
+    await refreshAccount();
+    toast('Logo removed');
+  };
+
+  return (
+    <Section title="Business profile" description="Shown at the top of your invoices and emails.">
+      <div className="mb-6 flex items-center gap-4">
+        <div className="flex h-20 w-32 items-center justify-center overflow-hidden rounded-lg bg-slate-50 ring-1 ring-slate-200">
+          {account.logo_url ? <img src={account.logo_url} alt="Business logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-slate-400">No logo</span>}
+        </div>
+        <div className="space-y-2">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
+            {uploading ? 'Uploading…' : account.logo_url ? 'Replace logo' : 'Upload logo'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              className="sr-only"
+              disabled={uploading}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void uploadLogo(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {account.logo_url && (
+            <button onClick={removeLogo} className="block text-xs font-medium text-rose-600 hover:text-rose-700">
+              Remove
+            </button>
+          )}
+          <p className="text-xs text-slate-500">PNG or JPEG, up to 2 MB.</p>
+        </div>
+      </div>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <FormError message={error} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Business name" required {...bind('business_name')} error={errors.business_name} wrapperClassName="sm:col-span-2" />
+          <Input label="Email" type="email" {...bind('email')} error={errors.email} hint="Clients reply to this address." />
+          <Input label="Phone" type="tel" {...bind('phone')} />
+          <Input label="Tax ID" {...bind('tax_id')} hint="e.g. EIN, VAT or GST number" wrapperClassName="sm:col-span-2" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-6">
+          <Input label="Country" {...bind('country')} wrapperClassName="sm:col-span-6" />
+          <Input label="Address line 1" {...bind('address_line1')} wrapperClassName="sm:col-span-6" />
+          <Input label="Address line 2" {...bind('address_line2')} wrapperClassName="sm:col-span-6" />
+          <Input label="City" {...bind('city')} wrapperClassName="sm:col-span-3" />
+          <Input label="State / Province" {...bind('state')} wrapperClassName="sm:col-span-2" />
+          <Input label="ZIP / Postal" {...bind('zip')} wrapperClassName="sm:col-span-1" />
+        </div>
+        <div className="flex justify-end">
+          <Button type="submit" loading={saving}>
+            Save profile
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+async function removeStoredLogo(url: string | null) {
+  if (!url) return;
+  const marker = '/storage/v1/object/public/logos/';
+  const i = url.indexOf(marker);
+  if (i >= 0) await supabase.storage.from('logos').remove([decodeURIComponent(url.slice(i + marker.length))]);
+}
+
+function InvoiceDefaultsSection() {
+  const { form, setForm, save, saving, error, bind } = useAccountForm(['invoice_prefix', 'next_invoice_number', 'default_payment_terms', 'default_notes', 'default_terms']);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [nextStr, setNextStr] = useState(String(form.next_invoice_number));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    const n = Number(nextStr);
+    if (!/^\d+$/.test(nextStr) || n < 1 || n > 999999999) errs.next = 'Enter a whole number of 1 or more.';
+    if (form.invoice_prefix.length > 12) errs.prefix = 'Keep the prefix to 12 characters or fewer.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setForm((f) => ({ ...f, next_invoice_number: n }));
+    await save({ ...form, next_invoice_number: n });
+  };
+
+  const preview = `${form.invoice_prefix}${String(Number(nextStr) || 1).padStart(4, '0')}`;
+
+  return (
+    <Section title="Invoice defaults" description="Pre-filled on every new invoice. You can change them per invoice.">
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <FormError message={error} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Input label="Number prefix" {...bind('invoice_prefix')} error={errors.prefix} placeholder="INV-" />
+          <Input label="Next number" inputMode="numeric" value={nextStr} onChange={(e) => setNextStr(e.target.value)} error={errors.next} hint={`Next invoice: ${preview}`} />
+          <Select label="Default payment terms" {...bind('default_payment_terms')}>
+            {PAYMENT_TERMS.filter((t) => t.value !== 'custom').map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <Textarea label="Default notes" {...bind('default_notes')} placeholder="Thank you for your business!" />
+        <Textarea label="Default terms" {...bind('default_terms')} placeholder="Payment is due within the terms stated above." />
+        <div className="flex justify-end">
+          <Button type="submit" loading={saving}>
+            Save defaults
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function TaxRatesSection() {
+  const { toast, confirm } = useUI();
+  const [rates, setRates] = useState<TaxRate[]>([]);
+  const [name, setName] = useState('');
+  const [rate, setRate] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<{ id: string; name: string; rate: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    const { data } = await supabase.from('tax_rates').select('id,name,rate').order('name');
+    setRates(((data as TaxRate[]) ?? []).map((r) => ({ ...r, rate: Number(r.rate) })));
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const validate = (n: string, r: string) => {
+    const errs: Record<string, string> = {};
+    if (!n.trim()) errs.name = 'Enter a name.';
+    const p = parseDecimal(r);
+    if (p === null || p > 100) errs.rate = '0–100, up to 3 decimals.';
+    return { errs, p };
+  };
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const { errs, p } = validate(name, rate);
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSaving(true);
+    const { error } = await supabase.from('tax_rates').insert({ name: name.trim(), rate: p });
+    setSaving(false);
+    if (error) return toast(friendlyError(error), 'error');
+    setName('');
+    setRate('');
+    void load();
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const { errs, p } = validate(editing.name, editing.rate);
+    if (Object.keys(errs).length) return toast(Object.values(errs)[0], 'error');
+    const { error } = await supabase.from('tax_rates').update({ name: editing.name.trim(), rate: p }).eq('id', editing.id);
+    if (error) return toast(friendlyError(error), 'error');
+    setEditing(null);
+    void load();
+  };
+
+  const remove = async (r: TaxRate) => {
+    const ok = await confirm({
+      title: `Delete ${r.name}?`,
+      message: 'Existing invoices keep the tax they were saved with. The rate will no longer be available for new lines.',
+      confirmLabel: 'Delete tax rate',
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from('tax_rates').delete().eq('id', r.id);
+    if (error) return toast(friendlyError(error), 'error');
+    void load();
+  };
+
+  return (
+    <Section title="Tax rates" description="Saved rates you can apply to individual invoice lines.">
+      {rates.length > 0 && (
+        <ul className="mb-5 divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
+          {rates.map((r) =>
+            editing?.id === r.id ? (
+              <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <input aria-label="Tax name" className="min-w-0 flex-1 rounded-md px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                <input aria-label="Tax rate" className="w-20 rounded-md px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.rate} onChange={(e) => setEditing({ ...editing, rate: e.target.value })} />
+                <span className="text-sm text-slate-500">%</span>
+                <Button size="sm" onClick={saveEdit}>
+                  Save
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </li>
+            ) : (
+              <li key={r.id} className="flex items-center justify-between px-4 py-2.5">
+                <span className="text-sm">
+                  <span className="font-medium text-slate-900">{r.name}</span> <span className="text-slate-500">{r.rate}%</span>
+                </span>
+                <span className="flex gap-1">
+                  <button aria-label={`Edit ${r.name}`} onClick={() => setEditing({ id: r.id, name: r.name, rate: String(r.rate) })} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <Icon name="edit" className="h-4 w-4" />
+                  </button>
+                  <button aria-label={`Delete ${r.name}`} onClick={() => remove(r)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600">
+                    <Icon name="trash" className="h-4 w-4" />
+                  </button>
+                </span>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      <form onSubmit={add} noValidate className="grid gap-3 sm:grid-cols-[1fr_120px_auto] sm:items-start">
+        <Input label="Name" placeholder="e.g. Sales tax" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
+        <Input label="Rate (%)" inputMode="decimal" placeholder="8.25" value={rate} onChange={(e) => setRate(e.target.value)} error={errors.rate} />
+        <Button type="submit" variant="secondary" loading={saving} className="sm:mt-6">
+          <Icon name="plus" className="h-4 w-4" /> Add rate
+        </Button>
+      </form>
+    </Section>
+  );
+}
+
+function PreferencesSection() {
+  const { form, save, saving, error, bind } = useAccountForm(['currency', 'date_format']);
+  const { confirm } = useUI();
+  const account = useAccount();
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (form.currency !== account.currency) {
+      const ok = await confirm({
+        title: 'Change currency?',
+        message: `Amounts are not converted. Every existing invoice and payment will be displayed in ${form.currency} instead of ${account.currency}.`,
+        confirmLabel: 'Change currency',
+      });
+      if (!ok) return;
+    }
+    await save();
+  };
+
+  return (
+    <Section title="Currency & dates" description="One currency is used for the whole account.">
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <FormError message={error} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label="Currency" {...bind('currency')} hint={`Example: ${formatMoney(123456, form.currency)}`}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </Select>
+          <Select label="Date format" {...bind('date_format')} hint={`Example: ${formatDate('2026-03-09', form.date_format)}`}>
+            {DATE_FORMATS.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex justify-end">
+          <Button type="submit" loading={saving}>
+            Save preferences
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function OnlinePaymentsSection() {
+  const account = useAccount();
+  const { save, saving } = useAccountForm(['stripe_enabled']);
+  const [status, setStatus] = useState<{ configured: boolean; mode: string | null } | null | 'error'>(null);
+
+  useEffect(() => {
+    fetch('/.netlify/functions/stripe-status')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setStatus)
+      .catch(() => setStatus('error'));
+  }, []);
+
+  const configured = status && status !== 'error' && status.configured;
+
+  return (
+    <Section title="Online payments" description="Let clients pay by card from the public invoice page with Stripe Checkout.">
+      <div className="space-y-4 text-sm">
+        <div className="flex items-center gap-2">
+          <span className={`h-2.5 w-2.5 rounded-full ${configured ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+          {status === null
+            ? 'Checking Stripe…'
+            : status === 'error'
+              ? 'Could not reach the server functions (run with `netlify dev` or deploy).'
+              : status.configured
+                ? `Stripe connected (${status.mode} mode)`
+                : 'Stripe is not connected. Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in your Netlify environment.'}
+        </div>
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            checked={account.stripe_enabled}
+            disabled={saving || (!configured && !account.stripe_enabled)}
+            onChange={(e) => void save({ stripe_enabled: e.target.checked })}
+          />
+          <span>
+            <span className="font-medium text-slate-900">Show a “Pay now” button on invoices</span>
+            <span className="block text-slate-500">Card payments are recorded automatically as “Credit card” payments when Stripe confirms them.</span>
+          </span>
+        </label>
+      </div>
+    </Section>
+  );
+}
