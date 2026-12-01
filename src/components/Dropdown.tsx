@@ -33,13 +33,13 @@ export default function Dropdown({ label, items }: { label: ReactNode; items: Me
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50"
       >
         {label}
         <Icon name="chevron-down" className="h-4 w-4" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-20 mt-1.5 w-56 overflow-hidden rounded-lg bg-white py-1 shadow-lg ring-1 ring-slate-200">
+        <div role="menu" className="absolute right-0 z-20 mt-1.5 w-56 overflow-hidden rounded-lg bg-surface py-1 shadow-lg ring-1 ring-slate-200">
           {items
             .filter((i) => !i.hidden)
             .map((i) => (

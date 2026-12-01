@@ -2,7 +2,7 @@ import type { DisplayStatus } from './types';
 
 export const STATUS_META: Record<DisplayStatus, { label: string; className: string; dot: string }> = {
   draft: { label: 'Draft', className: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
-  sent: { label: 'Sent', className: 'bg-brand-50 text-brand-700', dot: 'bg-brand-500' },
+  sent: { label: 'Sent', className: 'bg-brand-50 text-brand-800', dot: 'bg-brand-500' },
   viewed: { label: 'Viewed', className: 'bg-violet-50 text-violet-700', dot: 'bg-violet-500' },
   partial: { label: 'Partially paid', className: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
   paid: { label: 'Paid', className: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },

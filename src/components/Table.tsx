@@ -26,7 +26,7 @@ export function SearchInput({ value, onChange, placeholder }: { value: string; o
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="block w-full rounded-[10px] border-0 bg-white py-2.5 pl-9 pr-3 text-sm ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 hover:ring-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
+        className="block w-full rounded-[10px] border-0 bg-surface py-2.5 pl-9 pr-3 text-sm ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 hover:ring-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
       />
     </div>
   );
@@ -41,7 +41,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cx('rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors', value === o.value ? 'bg-white text-ink-900 shadow-[0_1px_2px_rgba(18,20,43,0.08)]' : 'text-slate-500 hover:text-ink-900')}
+          className={cx('rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors', value === o.value ? 'bg-surface text-ink-900 shadow-[0_1px_2px_rgba(18,20,43,0.08)]' : 'text-slate-500 hover:text-ink-900')}
         >
           {o.label}
         </button>

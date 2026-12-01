@@ -59,7 +59,7 @@ export default function BarChart({ data, format, formatAxis }: { data: BarDatum[
                   style={{ height: d.value > 0 ? `max(${(d.value / top) * 100}%, 2px)` : 0 }}
                 />
                 {hover === i && (
-                  <div className="pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-ink-900 px-3 py-2 text-xs text-white shadow-lift" style={{ bottom: `${(d.value / top) * 100}%` }}>
+                  <div className="pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-chrome px-3 py-2 text-xs text-white shadow-lift" style={{ bottom: `${(d.value / top) * 100}%` }}>
                     <div className="text-slate-300">{d.fullLabel}</div>
                     <div className="num text-sm font-semibold">{format(d.value)}</div>
                   </div>

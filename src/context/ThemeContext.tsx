@@ -1,42 +1,63 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { AppTheme } from '../lib/types';
+import type { ThemePreference } from '../lib/types';
 
 const STORAGE_KEY = 'ledgerly-theme';
+const PREFERENCES: ThemePreference[] = ['light', 'dark', 'system'];
 
 interface ThemeState {
-  theme: AppTheme;
-  setTheme: (t: AppTheme) => void;
+  /** What the person chose. */
+  preference: ThemePreference;
+  /** What is actually showing. */
+  resolved: 'light' | 'dark';
+  setPreference: (p: ThemePreference) => void;
 }
 
-const ThemeContext = createContext<ThemeState>({ theme: 'standard', setTheme: () => {} });
+const ThemeContext = createContext<ThemeState>({ preference: 'light', resolved: 'light', setPreference: () => {} });
 
-function readStored(): AppTheme {
+function readStored(): ThemePreference {
   try {
-    return localStorage.getItem(STORAGE_KEY) === 'dog' ? 'dog' : 'standard';
+    const v = localStorage.getItem(STORAGE_KEY) as ThemePreference | null;
+    return v && PREFERENCES.includes(v) ? v : 'light';
   } catch {
-    return 'standard';
+    return 'light';
   }
 }
 
+const systemQuery = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null);
+
 /**
- * Applies the theme as data-app-theme on <html> (CSS variables in index.css do the rest).
- * The account's saved theme wins once loaded; the last one used is remembered in this
- * browser only so the sign-in screen matches before the account is known.
+ * Applies the theme as data-app-theme on <html>; CSS variables in index.css do the rest.
+ * The account's saved preference wins once it loads. The last one used is also kept in this
+ * browser so the sign-in screen matches before the account is known.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<AppTheme>(readStored);
+  const [preference, setPref] = useState<ThemePreference>(readStored);
+  const [systemDark, setSystemDark] = useState(() => systemQuery()?.matches ?? false);
 
   useEffect(() => {
-    document.documentElement.dataset.appTheme = theme;
-    try {
-      localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-      /* storage unavailable: theme still applies for this visit */
-    }
-  }, [theme]);
+    const q = systemQuery();
+    if (!q) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    q.addEventListener('change', onChange);
+    return () => q.removeEventListener('change', onChange);
+  }, []);
 
-  const setTheme = useCallback((t: AppTheme) => setThemeState(t === 'dog' ? 'dog' : 'standard'), []);
-  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
+  const resolved: 'light' | 'dark' = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
+
+  useEffect(() => {
+    document.documentElement.dataset.appTheme = resolved;
+  }, [resolved]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, preference);
+    } catch {
+      /* storage unavailable: the theme still applies for this visit */
+    }
+  }, [preference]);
+
+  const setPreference = useCallback((p: ThemePreference) => setPref(PREFERENCES.includes(p) ? p : 'light'), []);
+  return <ThemeContext.Provider value={{ preference, resolved, setPreference }}>{children}</ThemeContext.Provider>;
 }
 
 export function useAppTheme(): ThemeState {

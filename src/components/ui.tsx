@@ -1,7 +1,5 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppTheme } from '../context/ThemeContext';
-import { Paw } from './DogArt';
 import { STATUS_META } from '../lib/status';
 import type { DisplayStatus } from '../lib/types';
 
@@ -11,9 +9,9 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,36,119,0.3)] disabled:bg-brand-600/60',
-  secondary: 'bg-white text-ink-800 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-slate-300 active:bg-slate-100',
-  danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] disabled:bg-rose-600/60',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,36,119,0.3)] disabled:bg-brand-600/60',
+  secondary: 'bg-surface text-ink-800 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-slate-300 active:bg-slate-100',
+  danger: 'bg-rose-600 text-white hover:bg-rose-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] disabled:bg-rose-600/60',
   ghost: 'text-slate-600 hover:bg-ink-900/5 hover:text-ink-900',
 };
 
@@ -58,7 +56,7 @@ export function ButtonLink({ to, variant = 'primary', className, children }: { t
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx('rounded-2xl bg-white ring-1 ring-ink-900/[0.07]', className)}>{children}</div>;
+  return <div className={cx('rounded-2xl bg-surface ring-1 ring-ink-900/[0.07]', className)}>{children}</div>;
 }
 
 export function CardHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
@@ -107,11 +105,10 @@ export function PageLoader() {
 }
 
 export function EmptyState({ title, message, action }: { title: string; message?: string; action?: ReactNode }) {
-  const { theme } = useAppTheme();
   return (
     <div className="px-6 py-14 text-center">
       <div className="mx-auto mb-3 h-10 w-10 rounded-xl bg-brand-50 p-2 text-brand-600">
-        {theme === 'dog' ? <Paw className="h-6 w-6" /> : <Icon name="invoices" className="h-6 w-6" />}
+        <Icon name="invoices" className="h-6 w-6" />
       </div>
       <p className="text-[15px] font-semibold text-ink-900">{title}</p>
       {message && <p className="mt-1 text-sm text-slate-500">{message}</p>}
@@ -135,7 +132,7 @@ export function StatusBadge({ status }: { status: DisplayStatus }) {
 // ---------------------------------------------------------------------------
 
 const controlBase =
-  'block w-full rounded-[10px] border-0 bg-white px-3 py-2.5 text-sm text-ink-900 ring-1 ring-inset placeholder:text-slate-400 transition-shadow focus:outline-none focus:ring-2 focus:ring-inset disabled:bg-slate-50 disabled:text-slate-500';
+  'block w-full rounded-[10px] border-0 bg-surface px-3 py-2.5 text-sm text-ink-900 ring-1 ring-inset placeholder:text-slate-400 transition-shadow focus:outline-none focus:ring-2 focus:ring-inset disabled:bg-slate-50 disabled:text-slate-500';
 const controlRing = (error?: string) => (error ? 'ring-rose-400 focus:ring-rose-500' : 'ring-slate-200 hover:ring-slate-300 focus:ring-brand-500');
 
 interface FieldProps {
@@ -244,10 +241,10 @@ export function Modal({ open, onClose, title, children, size = 'md' }: { open: b
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-ink-900/50 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
         className={cx(
-          'relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7',
+          'relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl sm:rounded-3xl sm:p-7',
           size === 'sm' ? 'sm:max-w-md' : size === 'lg' ? 'sm:max-w-3xl' : 'sm:max-w-xl',
         )}
       >
@@ -345,21 +342,6 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS
 
 /** App mark, inline so it renders anywhere (including the single-file demo). */
 export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
-  const { theme } = useAppTheme();
-  if (theme === 'dog') {
-    return (
-      <svg className={className} viewBox="0 0 32 32" aria-hidden>
-        <rect width="32" height="32" rx="10" fill="rgb(var(--brand-500))" />
-        <g transform="translate(5 5) scale(0.92)" fill="#fff">
-          <ellipse cx="12" cy="16" rx="5.2" ry="4.4" />
-          <ellipse cx="5.6" cy="10.6" rx="2.2" ry="2.8" transform="rotate(-18 5.6 10.6)" />
-          <ellipse cx="9.4" cy="6.4" rx="2.2" ry="2.9" transform="rotate(-6 9.4 6.4)" />
-          <ellipse cx="14.6" cy="6.4" rx="2.2" ry="2.9" transform="rotate(6 14.6 6.4)" />
-          <ellipse cx="18.4" cy="10.6" rx="2.2" ry="2.8" transform="rotate(18 18.4 10.6)" />
-        </g>
-      </svg>
-    );
-  }
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden>
       <rect width="32" height="32" rx="9" fill="#3D4BF0" />

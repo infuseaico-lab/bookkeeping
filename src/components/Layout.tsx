@@ -3,8 +3,6 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { IS_DEMO } from '../lib/demo';
 import { Icon, LogoMark, cx } from './ui';
-import { useAppTheme } from '../context/ThemeContext';
-import { PAW_SCATTER_URL } from './DogArt';
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
@@ -17,7 +15,7 @@ function Brand() {
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-lg">
       <LogoMark className="h-8 w-8" />
-      <span className="brand-word text-[19px] font-semibold tracking-[-0.02em] text-white">Ledgerly</span>
+      <span className="text-[19px] font-semibold tracking-[-0.02em] text-white">Ledgerly</span>
     </Link>
   );
 }
@@ -49,7 +47,7 @@ function NavItem({ to, label, icon, end, onNavigate }: { to: string; label: stri
       {({ isActive }) => (
         <>
           <span className={cx('absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-brand-400 transition-opacity', isActive ? 'opacity-100' : 'opacity-0')} aria-hidden />
-          <Icon name={icon} className={cx('h-5 w-5 shrink-0', isActive ? 'text-brand-300' : 'text-slate-500 group-hover:text-slate-300')} />
+          <Icon name={icon} className={cx('h-5 w-5 shrink-0', isActive ? 'text-brand-400' : 'text-slate-500 group-hover:text-slate-300')} />
           {label}
         </>
       )}
@@ -83,7 +81,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <NavItem to="/settings" label="Settings" icon="settings" onNavigate={onNavigate} />
       </div>
       <div className="m-3 mt-0 flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-brand-500/20 text-sm font-semibold text-brand-200">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white/10 text-sm font-semibold text-white">
           {account?.logo_url ? <img src={account.logo_url} alt="" className="h-full w-full bg-white object-contain p-0.5" /> : initials(name)}
         </div>
         <div className="min-w-0 flex-1">
@@ -99,8 +97,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function Layout() {
-  const { theme } = useAppTheme();
-  const sidebarStyle = theme === 'dog' ? { backgroundImage: PAW_SCATTER_URL } : undefined;
   const [open, setOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
@@ -108,12 +104,12 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-paper">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 bg-ink-900 lg:block" style={sidebarStyle}>
+      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-white/[0.06] bg-chrome lg:block">
         <SidebarContent />
       </aside>
 
       {/* Mobile top bar + drawer */}
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-ink-900 px-4 py-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[0.06] bg-chrome px-4 py-3 lg:hidden">
         <Brand />
         <div className="flex items-center gap-1">
           <Link to="/invoices/new" className="rounded-lg p-2 text-white hover:bg-white/10" aria-label="New invoice">
@@ -126,8 +122,8 @@ export default function Layout() {
       </header>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-ink-900/60 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-ink-900 shadow-2xl" style={sidebarStyle}>
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 bg-chrome shadow-2xl">
             <button onClick={() => setOpen(false)} className="absolute right-3 top-6 rounded-lg p-1.5 text-slate-300 hover:bg-white/10" aria-label="Close menu">
               <Icon name="x" className="h-5 w-5" />
             </button>

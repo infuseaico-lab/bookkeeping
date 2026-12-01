@@ -48,11 +48,11 @@ function SetupNotice() {
 
 export default function App() {
   const { account } = useAuth();
-  const { setTheme } = useAppTheme();
-  // The signed-in account's saved theme applies everywhere in the app.
+  const { setPreference } = useAppTheme();
+  // The signed-in account's saved appearance applies everywhere in the app.
   useEffect(() => {
-    if (account) setTheme(account.theme ?? 'standard');
-  }, [account, setTheme]);
+    if (account) setPreference(account.theme ?? 'light');
+  }, [account, setPreference]);
 
   if (!isConfigured) return <SetupNotice />;
   return (

@@ -316,7 +316,7 @@ function CsvImporter({ kind }: { kind: Kind }) {
                     value={idx}
                     onChange={(e) => setMapping((m) => ({ ...m, [f.key]: Number(e.target.value) }))}
                     className={cx(
-                      'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm shadow-sm ring-1 ring-inset focus:ring-2 focus:ring-brand-500',
+                      'block w-full rounded-lg border-0 bg-surface px-3 py-2 text-sm shadow-sm ring-1 ring-inset focus:ring-2 focus:ring-brand-500',
                       f.required && idx < 0 ? 'ring-rose-400' : 'ring-slate-300',
                     )}
                   >
@@ -333,7 +333,7 @@ function CsvImporter({ kind }: { kind: Kind }) {
             {kind === 'invoices' && (
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-slate-700">Dates like 03/04/2024 mean</span>
-                <select value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateOrder)} className="block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm shadow-sm ring-1 ring-inset ring-slate-300">
+                <select value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateOrder)} className="block w-full rounded-lg border-0 bg-surface px-3 py-2 text-sm shadow-sm ring-1 ring-inset ring-slate-300">
                   <option value="MDY">March 4 (month first)</option>
                   <option value="DMY">3 April (day first)</option>
                 </select>

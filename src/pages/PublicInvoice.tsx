@@ -6,7 +6,6 @@ import type { InvoiceDocumentData } from '../lib/types';
 import { callFunction, downloadInvoicePdf } from '../lib/invoiceActions';
 import { formatMoney } from '../../shared/format';
 import InvoiceDocument from '../components/InvoiceDocument';
-import { useAppTheme } from '../context/ThemeContext';
 import { Button, Icon, PageLoader } from '../components/ui';
 
 export default function PublicInvoicePage() {
@@ -17,17 +16,14 @@ export default function PublicInvoicePage() {
   const [error, setError] = useState<string | null>(null);
   const viewedRef = useRef(false);
   const navigate = useNavigate();
-  const { setTheme } = useAppTheme();
   const paymentResult = params.get('payment');
 
   const load = useCallback(async () => {
     const { data: d, error: err } = await supabase.rpc('get_public_invoice', { p_token: token });
     if (err) setError('Could not load this invoice. Please try again later.');
     setData((d as InvoiceDocumentData | null) ?? null);
-    // Clients see the invoice in the business's chosen theme.
-    if (d) setTheme((d as InvoiceDocumentData).business.theme ?? 'standard');
     return d as InvoiceDocumentData | null;
-  }, [token, setTheme]);
+  }, [token]);
 
   useEffect(() => {
     (async () => {
@@ -87,7 +83,7 @@ export default function PublicInvoicePage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6 sm:py-10">
+    <div data-app-theme="light" className="min-h-screen bg-slate-100 py-6 [color-scheme:light] sm:py-10">
       <div className="mx-auto max-w-4xl px-4">
         {IS_DEMO && (
           <button onClick={() => navigate(-1)} className="no-print mb-4 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">

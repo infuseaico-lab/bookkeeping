@@ -140,5 +140,5 @@ If you have several FreshBooks businesses, the script lists them; re-run with `-
 - **Public invoice page:** `/i/:token`, no login, marks Viewed, PDF download, Pay now (Stripe).
 - **Payments:** record/edit/delete with date, amount, method, reference, notes; partial and multiple payments; list with date/client/method filters and total collected.
 - **Import:** FreshBooks API script and in-app CSV import (see above).
-- **Themes:** Settings → Appearance switches between Standard and Dog (caramel and chocolate colours, paw prints, a dog illustration). The theme is saved on the account and also styles the invoice page clients open; PDFs keep the standard look.
+- **Dark mode:** Settings → Appearance offers Light, Dark or Match my device, saved on the account. Invoices (in-app preview, client page and PDF) always stay light.
 - **Dashboard:** outstanding, overdue, collected this month/year, recent invoices and payments, 12-month bar chart.

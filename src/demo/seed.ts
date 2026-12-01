@@ -60,7 +60,7 @@ export function seed(ownerId: string): DemoDb {
     default_notes: 'Thank you for your business!',
     default_terms: 'Payment due within the terms above. Bank transfer details on request.',
     stripe_enabled: false,
-    theme: 'standard',
+    theme: 'light',
   };
 
   const tax = { id: id('t0000000'), account_id: accountId, name: 'Denver sales tax', rate: 8.81 };

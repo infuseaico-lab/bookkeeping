@@ -6,8 +6,6 @@ import { startOfMonthISO, startOfYearISO, toISODate } from '../lib/dates';
 import type { InvoiceListRow, PaymentListRow } from '../lib/types';
 import { useAccount, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
-import { useAppTheme } from '../context/ThemeContext';
-import { SittingDog } from '../components/DogArt';
 import BarChart, { type BarDatum } from '../components/BarChart';
 import { InvoiceTable, PaymentTable } from '../components/InvoiceTable';
 import { ButtonLink, Card, CardHeader, EmptyState, PageHeader, PageLoader } from '../components/ui';
@@ -25,7 +23,6 @@ export default function DashboardPage() {
   const account = useAccount();
   const fmt = useFormat();
   const { toast } = useUI();
-  const { theme } = useAppTheme();
   const [data, setData] = useState<DashData | null>(null);
 
   const now = new Date();
@@ -105,13 +102,9 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title={greeting}
-        subtitle={account.business_name || undefined}
-        actions={theme === 'dog' ? <SittingDog letter className="-mb-7 -mt-4 h-20 w-20 sm:h-24 sm:w-24" title="A dog bringing in the mail" /> : undefined}
-      />
+      <PageHeader title={greeting} subtitle={account.business_name || undefined} />
 
-      <section className="mb-6 overflow-hidden rounded-3xl bg-white ring-1 ring-ink-900/[0.07]" aria-labelledby="owed-heading">
+      <section className="mb-6 overflow-hidden rounded-3xl bg-surface ring-1 ring-ink-900/[0.07]" aria-labelledby="owed-heading">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* Receivables: the total, then the same money split by how late it is. */}
           <div className="min-w-0 p-6 sm:p-8">

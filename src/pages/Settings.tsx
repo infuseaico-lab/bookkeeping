@@ -9,8 +9,7 @@ import { useAccount, useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { IS_DEMO } from '../lib/demo';
 import { useAppTheme } from '../context/ThemeContext';
-import { SittingDog } from '../components/DogArt';
-import type { AppTheme } from '../lib/types';
+import type { ThemePreference } from '../lib/types';
 import { Button, ButtonLink, Card, FormError, Icon, Input, PageHeader, Select, Textarea, cx } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -163,7 +162,7 @@ function BusinessSection() {
           {account.logo_url ? <img src={account.logo_url} alt="Business logo" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-slate-400">No logo</span>}
         </div>
         <div className="space-y-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
             {uploading ? 'Uploading…' : account.logo_url ? 'Replace logo' : 'Upload logo'}
             <input
               type="file"
@@ -218,41 +217,53 @@ async function removeStoredLogo(url: string | null) {
   if (i >= 0) await supabase.storage.from('logos').remove([decodeURIComponent(url.slice(i + marker.length))]);
 }
 
-const THEMES: { value: AppTheme; name: string; description: string; colors: { side: string; paper: string; action: string; accent: string } }[] = [
-  {
-    value: 'standard',
-    name: 'Standard',
-    description: 'Cobalt and ink. Clean and neutral for any business.',
-    colors: { side: '#12142B', paper: '#F6F7FB', action: '#3D4BF0', accent: '#7480FA' },
-  },
-  {
-    value: 'dog',
-    name: 'Dog',
-    description: 'Caramel and chocolate, paw prints and a dog who brings the mail. Made for groomers, walkers and trainers.',
-    colors: { side: '#2A1D16', paper: '#FAF6F0', action: '#A9672A', accent: '#3A9D8F' },
-  },
+const LIGHT_PREVIEW = { side: '#12142B', paper: '#F6F7FB', surface: '#FFFFFF', line: '#12142B', action: '#3D4BF0', bar: '#C5CAFF' };
+const DARK_PREVIEW = { side: '#0F1221', paper: '#0B0D18', surface: '#141828', line: '#F3F4FA', action: '#5B69F7', bar: '#2E3778' };
+
+const APPEARANCE: { value: ThemePreference; name: string; description: string }[] = [
+  { value: 'light', name: 'Light', description: 'Dark text on light backgrounds.' },
+  { value: 'dark', name: 'Dark', description: 'Light text on dark backgrounds. Easier on the eyes at night.' },
+  { value: 'system', name: 'Match my device', description: 'Switches between light and dark with your device setting.' },
 ];
 
-function ThemePreview({ t }: { t: (typeof THEMES)[number] }) {
-  const c = t.colors;
+function MiniScreen({ c }: { c: typeof LIGHT_PREVIEW }) {
   return (
-    <div className="relative flex h-28 overflow-hidden rounded-xl ring-1 ring-black/5" style={{ background: c.paper }} aria-hidden>
+    <div className="flex h-full w-full" style={{ background: c.paper }}>
       <div className="w-1/4" style={{ background: c.side }}>
-        <div className="m-2 h-3 w-3 rounded" style={{ background: c.action }} />
-        <div className="mx-2 mt-3 h-1.5 w-8 rounded-full bg-white/30" />
-        <div className="mx-2 mt-1.5 h-1.5 w-6 rounded-full bg-white/15" />
-        <div className="mx-2 mt-1.5 h-1.5 w-7 rounded-full bg-white/15" />
+        <div className="m-2 h-2.5 w-2.5 rounded-sm" style={{ background: c.action }} />
+        <div className="mx-2 mt-3 h-1 w-7 rounded-full bg-white/30" />
+        <div className="mx-2 mt-1.5 h-1 w-5 rounded-full bg-white/15" />
+        <div className="mx-2 mt-1.5 h-1 w-6 rounded-full bg-white/15" />
       </div>
-      <div className="flex-1 p-3">
-        <div className="h-2 w-16 rounded-full" style={{ background: c.side, opacity: 0.8 }} />
-        <div className="mt-3 flex h-10 items-end gap-1">
-          {[60, 35, 80, 50].map((h, i) => (
-            <div key={i} className="w-3 rounded-t" style={{ height: `${h}%`, background: i === 3 ? c.action : c.accent, opacity: i === 3 ? 1 : 0.55 }} />
-          ))}
+      <div className="flex-1 p-2.5">
+        <div className="h-1.5 w-12 rounded-full" style={{ background: c.line, opacity: 0.85 }} />
+        <div className="mt-2 rounded-md p-2" style={{ background: c.surface }}>
+          <div className="flex h-8 items-end gap-1">
+            {[55, 35, 80, 50].map((h, i) => (
+              <div key={i} className="w-2.5 rounded-t-sm" style={{ height: `${h}%`, background: i === 3 ? c.action : c.bar }} />
+            ))}
+          </div>
         </div>
-        <div className="mt-2 h-4 w-14 rounded-md" style={{ background: c.action }} />
+        <div className="mt-2 h-3 w-12 rounded" style={{ background: c.action }} />
       </div>
-      {t.value === 'dog' && <SittingDog letter className="absolute -bottom-1 right-1 h-16 w-16" />}
+    </div>
+  );
+}
+
+function AppearancePreview({ value }: { value: ThemePreference }) {
+  return (
+    <div className="relative h-24 overflow-hidden rounded-xl ring-1 ring-black/10" aria-hidden>
+      {value === 'system' ? (
+        <>
+          <MiniScreen c={LIGHT_PREVIEW} />
+          {/* Right half shows the dark version, split on a diagonal. */}
+          <div className="absolute inset-0" style={{ clipPath: 'polygon(58% 0, 100% 0, 100% 100%, 42% 100%)' }}>
+            <MiniScreen c={DARK_PREVIEW} />
+          </div>
+        </>
+      ) : (
+        <MiniScreen c={value === 'dark' ? DARK_PREVIEW : LIGHT_PREVIEW} />
+      )}
     </div>
   );
 }
@@ -260,29 +271,29 @@ function ThemePreview({ t }: { t: (typeof THEMES)[number] }) {
 function AppearanceSection() {
   const account = useAccount();
   const { refreshAccount } = useAuth();
-  const { setTheme } = useAppTheme();
+  const { setPreference } = useAppTheme();
   const { toast } = useUI();
-  const [saving, setSaving] = useState<AppTheme | null>(null);
+  const [saving, setSaving] = useState<ThemePreference | null>(null);
 
-  const choose = async (value: AppTheme) => {
+  const choose = async (value: ThemePreference) => {
     if (value === account.theme || saving) return;
     const previous = account.theme;
-    setTheme(value); // show it right away
+    setPreference(value); // show it right away
     setSaving(value);
     const { error } = await supabase.from('accounts').update({ theme: value }).eq('id', account.id);
     setSaving(null);
     if (error) {
-      setTheme(previous);
+      setPreference(previous);
       return toast(friendlyError(error), 'error');
     }
     await refreshAccount();
-    toast(value === 'dog' ? 'Dog theme on' : 'Standard theme on');
+    toast(`Appearance set to ${APPEARANCE.find((a) => a.value === value)!.name.toLowerCase()}`);
   };
 
   return (
-    <Section title="Appearance" description="How Ledgerly looks for you, and on the invoice page your clients open.">
-      <div className="grid gap-4 sm:grid-cols-2" role="radiogroup" aria-label="Theme">
-        {THEMES.map((t) => {
+    <Section title="Appearance" description="How Ledgerly looks on your screens. Invoices always print and send in light colours.">
+      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Appearance">
+        {APPEARANCE.map((t) => {
           const selected = account.theme === t.value;
           return (
             <button
@@ -292,15 +303,12 @@ function AppearanceSection() {
               aria-checked={selected}
               onClick={() => void choose(t.value)}
               disabled={!!saving}
-              className={cx(
-                'rounded-2xl p-3 text-left transition-shadow disabled:cursor-wait',
-                selected ? 'ring-2 ring-brand-600' : 'ring-1 ring-slate-200 hover:ring-slate-300',
-              )}
+              className={cx('rounded-2xl p-2.5 text-left transition-shadow disabled:cursor-wait', selected ? 'ring-2 ring-brand-600' : 'ring-1 ring-slate-200 hover:ring-slate-300')}
             >
-              <ThemePreview t={t} />
-              <div className="mt-3 flex items-center justify-between gap-2 px-1">
+              <AppearancePreview value={t.value} />
+              <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
                 <span className="text-[15px] font-semibold text-ink-900">{t.name}</span>
-                <span className={cx('flex h-5 w-5 items-center justify-center rounded-full', selected ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300')}>
+                <span className={cx('flex h-5 w-5 shrink-0 items-center justify-center rounded-full', selected ? 'bg-brand-600 text-white' : 'ring-1 ring-slate-300')}>
                   {selected && <Icon name="check" className="h-3.5 w-3.5" />}
                 </span>
               </div>

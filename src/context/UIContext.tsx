@@ -68,10 +68,10 @@ export function UIProvider({ children }: { children: ReactNode }) {
             role="status"
             className={`pointer-events-auto w-full max-w-sm rounded-lg px-4 py-3 text-sm font-medium shadow-lg ring-1 ${
               t.kind === 'error'
-                ? 'bg-rose-600 text-white ring-rose-700'
+                ? 'bg-rose-600 text-white ring-black/10'
                 : t.kind === 'info'
-                  ? 'bg-slate-800 text-white ring-slate-900'
-                  : 'bg-emerald-600 text-white ring-emerald-700'
+                  ? 'bg-slate-800 text-white ring-black/10'
+                  : 'bg-emerald-600 text-white ring-black/10'
             }`}
           >
             {t.message}

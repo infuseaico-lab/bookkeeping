@@ -3,8 +3,10 @@
 @tailwind utilities;
 
 @layer base {
-  /* Standard: cobalt on cool paper, ink sidebar. */
-  :root {
+  /* Light (default). Also applied to any element with data-app-theme="light", e.g. invoices. */
+  :root,
+  [data-app-theme='light'] {
+    color-scheme: light;
     --brand-50: 238 240 255;
     --brand-100: 224 227 255;
     --brand-200: 197 202 255;
@@ -29,54 +31,117 @@
     --slate-700: 51 65 85;
     --slate-800: 30 41 59;
     --slate-900: 15 23 42;
+    --emerald-50: 236 253 245;
+    --emerald-100: 209 250 229;
+    --emerald-200: 167 243 208;
+    --emerald-700: 4 120 87;
+    --emerald-800: 6 95 70;
+    --emerald-900: 6 78 59;
+    --rose-50: 255 241 242;
+    --rose-100: 255 228 230;
+    --rose-200: 254 205 211;
+    --rose-700: 190 18 60;
+    --rose-800: 159 18 57;
+    --rose-900: 136 19 55;
+    --amber-50: 255 251 235;
+    --amber-100: 254 243 199;
+    --amber-200: 253 230 138;
+    --amber-700: 180 83 9;
+    --amber-800: 146 64 14;
+    --amber-900: 120 53 15;
+    --violet-50: 245 243 255;
+    --violet-100: 237 233 254;
+    --violet-200: 221 214 254;
+    --violet-700: 109 40 217;
+    --violet-800: 91 33 182;
+    --violet-900: 76 29 149;
+    --orange-50: 255 247 237;
+    --orange-100: 255 237 213;
+    --orange-200: 254 215 170;
+    --orange-700: 194 65 12;
+    --orange-800: 154 52 18;
+    --orange-900: 124 45 18;
+    --sky-50: 240 249 255;
+    --sky-100: 224 242 254;
+    --sky-200: 186 230 253;
+    --sky-700: 3 105 161;
+    --sky-800: 7 89 133;
+    --sky-900: 12 74 110;
     --paper: 246 247 251;
+    --surface: 255 255 255;
+    --chrome: 18 20 43;
     --current: 116 128 250;
   }
 
-  /* Dog: caramel coat, chocolate sidebar, biscuit paper, teal collar. */
-  :root[data-app-theme='dog'] {
-    --brand-50: 253 246 236;
-    --brand-100: 250 233 210;
-    --brand-200: 244 210 166;
-    --brand-300: 234 182 119;
-    --brand-400: 222 154 78;
-    --brand-500: 201 127 53;
-    --brand-600: 169 103 42;
-    --brand-700: 138 82 35;
-    --brand-800: 108 64 30;
-    --brand-900: 79 47 23;
-    --ink-600: 107 82 67;
-    --ink-700: 78 58 45;
-    --ink-800: 58 42 32;
-    --ink-900: 42 29 22;
-    --slate-50: 250 250 249;
-    --slate-100: 245 244 242;
-    --slate-200: 231 228 225;
-    --slate-300: 214 209 205;
-    --slate-400: 168 161 156;
-    --slate-500: 120 112 106;
-    --slate-600: 87 81 76;
-    --slate-700: 68 62 58;
-    --slate-800: 41 36 34;
-    --slate-900: 28 24 22;
-    --paper: 250 246 240;
-    --current: 58 157 143;
-  }
-
-  :root[data-app-theme='dog'] h1,
-  :root[data-app-theme='dog'] h2,
-  :root[data-app-theme='dog'] h3,
-  :root[data-app-theme='dog'] .brand-word {
-    font-family: 'Fredoka', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-    letter-spacing: -0.01em;
-  }
-  :root[data-app-theme='dog'] .figure-condensed {
-    font-family: 'Fredoka', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-    font-stretch: 88%;
-    font-variation-settings: 'wdth' 88;
+  /* Dark */
+  [data-app-theme='dark'] {
+    color-scheme: dark;
+    --brand-50: 28 32 72;
+    --brand-100: 35 42 92;
+    --brand-200: 46 55 120;
+    --brand-300: 74 85 184;
+    --brand-400: 116 128 250;
+    --brand-500: 128 139 251;
+    --brand-600: 91 105 247;
+    --brand-700: 76 90 240;
+    --brand-800: 197 202 255;
+    --brand-900: 224 227 255;
+    --ink-600: 167 174 202;
+    --ink-700: 201 206 224;
+    --ink-800: 226 229 240;
+    --ink-900: 243 244 250;
+    --slate-50: 26 31 51;
+    --slate-100: 34 40 66;
+    --slate-200: 44 51 80;
+    --slate-300: 59 67 99;
+    --slate-400: 107 117 148;
+    --slate-500: 139 148 176;
+    --slate-600: 169 177 201;
+    --slate-700: 198 204 224;
+    --slate-800: 224 228 240;
+    --slate-900: 241 243 249;
+    --emerald-50: 19 48 53;
+    --emerald-100: 19 59 60;
+    --emerald-200: 19 80 71;
+    --emerald-700: 110 231 183;
+    --emerald-800: 167 243 208;
+    --emerald-900: 209 250 229;
+    --rose-50: 54 30 48;
+    --rose-100: 69 33 52;
+    --rose-200: 98 38 59;
+    --rose-700: 253 164 175;
+    --rose-800: 254 205 211;
+    --rose-900: 255 228 230;
+    --amber-50: 54 44 36;
+    --amber-100: 70 53 34;
+    --amber-200: 99 71 30;
+    --amber-700: 252 211 77;
+    --amber-800: 253 230 138;
+    --amber-900: 254 243 199;
+    --violet-50: 38 34 71;
+    --violet-100: 46 39 85;
+    --violet-200: 62 48 112;
+    --violet-700: 196 181 253;
+    --violet-800: 221 214 254;
+    --violet-900: 237 233 254;
+    --orange-50: 54 38 37;
+    --orange-100: 70 44 36;
+    --orange-200: 100 56 34;
+    --orange-700: 253 186 116;
+    --orange-800: 254 215 170;
+    --orange-900: 255 237 213;
+    --sky-50: 19 45 69;
+    --sky-100: 19 55 82;
+    --sky-200: 18 73 108;
+    --sky-700: 125 211 252;
+    --sky-800: 186 230 253;
+    --sky-900: 224 242 254;
+    --paper: 11 13 24;
+    --surface: 20 24 40;
+    --chrome: 15 18 33;
+    --current: 116 128 250;
   }
 }
-
 
 @layer base {
   html {
