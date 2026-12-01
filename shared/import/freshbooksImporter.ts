@@ -1,5 +1,5 @@
 /**
- * Orchestrates a FreshBooks → Ledgerly import. Talks only to the two interfaces below, so the
+ * Orchestrates a FreshBooks → SuiteBooks import. Talks only to the two interfaces below, so the
  * same logic runs against the real APIs (scripts/freshbooks/*) and against fakes in tests.
  * Re-running is safe: every record is matched by its FreshBooks id and updated in place.
  */
@@ -157,7 +157,7 @@ export async function runImport(source: FreshbooksSource, target: ImportTarget, 
       const res = dryRun ? { id: `dry-invoice-${fbId}`, action: 'imported' as const } : await target.importInvoice(payload);
       if (res.action === 'skipped_void') {
         s.invoices.skipped++;
-        s.skippedReasons.push(`${label}: voided in Ledgerly, left unchanged`);
+        s.skippedReasons.push(`${label}: voided in SuiteBooks, left unchanged`);
         continue;
       }
       invoiceIdByFb.set(fbId, res.id);

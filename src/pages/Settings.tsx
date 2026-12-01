@@ -33,7 +33,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
       {params.get('welcome') && (
         <div className="mb-6 rounded-xl bg-brand-50 px-5 py-4 text-sm text-brand-900 ring-1 ring-brand-200">
-          <strong>Welcome to Ledgerly!</strong> Add your business details and logo below — they appear on every invoice you send.
+          <strong>Welcome to SuiteBooks!</strong> Add your business details and logo below — they appear on every invoice you send.
         </div>
       )}
       <BusinessSection />
@@ -42,10 +42,12 @@ export default function SettingsPage() {
       <TaxRatesSection />
       <PreferencesSection />
       <OnlinePaymentsSection />
-      <Section title="Import data" description="Bring clients and invoices over from FreshBooks.">
-        <p className="text-sm text-slate-600">Upload the Clients and Invoices CSV files exported from FreshBooks, check the preview, then import. Duplicates are flagged before anything is saved.</p>
+      <Section title="Import & export" description="Move clients, invoices and payments in from FreshBooks, or download them as CSV.">
+        <p className="text-sm text-slate-600">
+          Import the Clients, Invoices and Payments CSV files exported from FreshBooks; duplicates are flagged before anything is saved. Export downloads the same three lists from SuiteBooks.
+        </p>
         <ButtonLink to="/import" variant="secondary" className="mt-4">
-          Import from FreshBooks
+          Open import & export
         </ButtonLink>
       </Section>
     </>
@@ -221,8 +223,8 @@ const LIGHT_PREVIEW = { side: '#12142B', paper: '#F6F7FB', surface: '#FFFFFF', l
 const DARK_PREVIEW = { side: '#0F1221', paper: '#0B0D18', surface: '#141828', line: '#F3F4FA', action: '#5B69F7', bar: '#2E3778' };
 
 const APPEARANCE: { value: ThemePreference; name: string; description: string }[] = [
+  { value: 'dark', name: 'Dark', description: 'Light text on dark backgrounds. The default.' },
   { value: 'light', name: 'Light', description: 'Dark text on light backgrounds.' },
-  { value: 'dark', name: 'Dark', description: 'Light text on dark backgrounds. Easier on the eyes at night.' },
   { value: 'system', name: 'Match my device', description: 'Switches between light and dark with your device setting.' },
 ];
 
@@ -291,7 +293,7 @@ function AppearanceSection() {
   };
 
   return (
-    <Section title="Appearance" description="How Ledgerly looks on your screens. Invoices always print and send in light colours.">
+    <Section title="Appearance" description="How SuiteBooks looks on your screens. Invoices always print and send in light colours.">
       <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Appearance">
         {APPEARANCE.map((t) => {
           const selected = account.theme === t.value;

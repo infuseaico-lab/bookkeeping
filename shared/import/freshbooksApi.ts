@@ -1,12 +1,12 @@
 /**
- * Mapping from FreshBooks Accounting API objects to Ledgerly records.
+ * Mapping from FreshBooks Accounting API objects to SuiteBooks records.
  * Field names follow the FreshBooks API (clients, invoices with include[]=lines, payments).
  * Every field is read defensively: missing values become '' / 0 rather than throwing.
  */
 import { calcInvoice } from '../calc';
 import type { PaymentMethod, PaymentTerms } from '../types';
 import { mapFreshbooksStatus, type ImportedStatus } from './freshbooksCsv';
-import { normalize, parseCents, parseDate, parseDecimal3 } from './parse';
+import { mapPaymentMethod, parseCents, parseDate, parseDecimal3 } from './parse';
 
 export interface FbMoney {
   amount?: string | number;
@@ -235,16 +235,7 @@ export function mapInvoice(inv: FbInvoice): MappedInvoice {
   };
 }
 
-export function mapPaymentMethod(type: string): PaymentMethod {
-  const t = normalize(type);
-  if (t === 'cash') return 'cash';
-  if (t === 'check' || t === 'cheque') return 'check';
-  if (t === 'zelle') return 'zelle';
-  if (['bank transfer', 'ach', 'wire', 'wire transfer', 'direct deposit', 'e-transfer', 'interac e-transfer', 'eft', 'bank'].includes(t)) return 'bank_transfer';
-  if (['credit card', 'creditcard', 'visa', 'mastercard', 'master card', 'amex', 'american express', 'discover', 'debit', 'debit card', 'stripe', 'card'].includes(t))
-    return 'credit_card';
-  return 'other';
-}
+export { mapPaymentMethod } from './parse';
 
 export interface PaymentRow {
   freshbooks_id: string;

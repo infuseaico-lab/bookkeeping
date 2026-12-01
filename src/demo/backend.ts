@@ -460,8 +460,9 @@ export async function handleRequest(input: RequestInfo | URL, init?: RequestInit
 
     if (method === 'GET' || method === 'HEAD') {
       let rows = sortRows(filterRows(TABLES[table](), params), params.get('order'));
+      const offset = Number(params.get('offset')) || 0;
       const limit = Number(params.get('limit'));
-      if (limit > 0) rows = rows.slice(0, limit);
+      rows = rows.slice(offset, limit > 0 ? offset + limit : undefined);
       return respondRows(rows, headers);
     }
     if (method === 'POST') {

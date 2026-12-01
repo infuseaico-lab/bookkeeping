@@ -32,7 +32,7 @@ export default {
         current: v('current'),
       },
       fontFamily: {
-        sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Sansation"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         figure: ['clamp(2.75rem, 6vw, 4.5rem)', { lineHeight: '1', letterSpacing: '-0.02em' }],

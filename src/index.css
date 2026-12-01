@@ -149,7 +149,6 @@
   }
   body {
     @apply bg-paper text-ink-900 antialiased;
-    font-feature-settings: 'ss01', 'cv11';
   }
   h1,
   h2,
@@ -166,10 +165,10 @@
 }
 
 @layer utilities {
-  /* Condensed width for big money figures (Instrument Sans has a width axis). */
+  /* Big money figures: bold, tight tracking, aligned digits where the font supports them. */
   .figure-condensed {
-    font-stretch: 78%;
-    font-variation-settings: 'wdth' 78;
+    font-weight: 700;
+    letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
   .num {

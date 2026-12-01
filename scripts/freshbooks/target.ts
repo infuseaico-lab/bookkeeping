@@ -10,7 +10,7 @@ function check<T>(res: { data: T; error: { message: string; code?: string } | nu
 
 export async function resolveAccountId(db: SupabaseClient, opts: { accountId?: string; email?: string }): Promise<string> {
   if (opts.accountId) return opts.accountId;
-  if (!opts.email) throw new Error('Pass --account-email <your Ledgerly login email> (or --account-id).');
+  if (!opts.email) throw new Error('Pass --account-email <your SuiteBooks login email> (or --account-id).');
   const wanted = opts.email.trim().toLowerCase();
   for (let page = 1; page < 100; page++) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
@@ -22,7 +22,7 @@ export async function resolveAccountId(db: SupabaseClient, opts: { accountId?: s
     }
     if (data.users.length < 1000) break;
   }
-  throw new Error(`No Ledgerly user with email ${opts.email}. Sign up in the app first.`);
+  throw new Error(`No SuiteBooks user with email ${opts.email}. Sign up in the app first.`);
 }
 
 export class SupabaseTarget implements ImportTarget {

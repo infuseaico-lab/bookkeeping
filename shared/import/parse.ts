@@ -1,3 +1,5 @@
+import type { PaymentMethod } from '../types';
+
 /** Parsing helpers shared by the CSV importer (browser) and the API importer (Node). No floats for money. */
 
 /** Parse a CSV document (RFC 4180: quotes, escaped quotes, newlines inside quotes, BOM). */
@@ -96,3 +98,16 @@ export function parseDate(input: string | null | undefined, order: DateOrder = '
 }
 
 export const normalize = (s: string | null | undefined) => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Map a FreshBooks payment type ("VISA", "Bank Transfer", "Cheque"…) to a SuiteBooks payment method. */
+export function mapPaymentMethod(type: string): PaymentMethod {
+  const t = normalize(type);
+  if (t === 'cash') return 'cash';
+  if (t === 'check' || t === 'cheque') return 'check';
+  if (t === 'zelle') return 'zelle';
+  if (['bank transfer', 'ach', 'wire', 'wire transfer', 'direct deposit', 'e-transfer', 'interac e-transfer', 'eft', 'bank'].includes(t)) return 'bank_transfer';
+  if (['credit card', 'creditcard', 'visa', 'mastercard', 'master card', 'amex', 'american express', 'discover', 'debit', 'debit card', 'stripe', 'card'].includes(t))
+    return 'credit_card';
+  return 'other';
+}
+

@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { ThemePreference } from '../lib/types';
 
-const STORAGE_KEY = 'ledgerly-theme';
+const STORAGE_KEY = 'suitebooks-theme';
 const PREFERENCES: ThemePreference[] = ['light', 'dark', 'system'];
+/** SuiteBooks opens in dark mode until someone picks otherwise. */
+const DEFAULT_PREFERENCE: ThemePreference = 'dark';
 
 interface ThemeState {
   /** What the person chose. */
@@ -12,14 +14,14 @@ interface ThemeState {
   setPreference: (p: ThemePreference) => void;
 }
 
-const ThemeContext = createContext<ThemeState>({ preference: 'light', resolved: 'light', setPreference: () => {} });
+const ThemeContext = createContext<ThemeState>({ preference: DEFAULT_PREFERENCE, resolved: 'dark', setPreference: () => {} });
 
 function readStored(): ThemePreference {
   try {
     const v = localStorage.getItem(STORAGE_KEY) as ThemePreference | null;
-    return v && PREFERENCES.includes(v) ? v : 'light';
+    return v && PREFERENCES.includes(v) ? v : DEFAULT_PREFERENCE;
   } catch {
-    return 'light';
+    return DEFAULT_PREFERENCE;
   }
 }
 
@@ -56,7 +58,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [preference]);
 
-  const setPreference = useCallback((p: ThemePreference) => setPref(PREFERENCES.includes(p) ? p : 'light'), []);
+  const setPreference = useCallback((p: ThemePreference) => setPref(PREFERENCES.includes(p) ? p : DEFAULT_PREFERENCE), []);
   return <ThemeContext.Provider value={{ preference, resolved, setPreference }}>{children}</ThemeContext.Provider>;
 }
 

@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { IS_DEMO } from './demo';
 
-const url = IS_DEMO ? 'https://demo.ledgerly.local' : import.meta.env.VITE_SUPABASE_URL;
+const url = IS_DEMO ? 'https://demo.suitebooks.local' : import.meta.env.VITE_SUPABASE_URL;
 const anonKey = IS_DEMO ? 'demo' : import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const isConfigured = Boolean(url && anonKey);

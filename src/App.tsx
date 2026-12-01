@@ -51,7 +51,7 @@ export default function App() {
   const { setPreference } = useAppTheme();
   // The signed-in account's saved appearance applies everywhere in the app.
   useEffect(() => {
-    if (account) setPreference(account.theme ?? 'light');
+    if (account) setPreference(account.theme ?? 'dark');
   }, [account, setPreference]);
 
   if (!isConfigured) return <SetupNotice />;

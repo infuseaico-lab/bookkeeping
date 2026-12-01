@@ -89,8 +89,8 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
 
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Invoice ${inv.invoice_number}`);
-  pdf.setAuthor(biz.business_name || 'Ledgerly');
-  pdf.setCreator('Ledgerly');
+  pdf.setAuthor(biz.business_name || 'SuiteBooks');
+  pdf.setCreator('SuiteBooks');
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const logo = await fetchLogo(pdf, biz.logo_url);

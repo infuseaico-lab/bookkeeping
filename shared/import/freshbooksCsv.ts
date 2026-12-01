@@ -3,7 +3,8 @@
  * Pure functions; the Import page does the database writes.
  */
 import { calcInvoice } from '../calc';
-import { normalize, parseCents, parseDate, parseDecimal3, type DateOrder } from './parse';
+import { mapPaymentMethod, normalize, parseCents, parseDate, parseDecimal3, type DateOrder } from './parse';
+import type { PaymentMethod } from '../types';
 
 export interface FieldDef<K extends string = string> {
   key: K;
@@ -27,7 +28,7 @@ export const CLIENT_FIELDS = [
   { key: 'zip', label: 'ZIP / postal code', synonyms: ['postal code', 'zip', 'zip code', 'postal/zip code', 'zip/postal code', 'postcode', 'billing postal code'] },
   { key: 'country', label: 'Country', synonyms: ['country', 'billing country'] },
   { key: 'notes', label: 'Notes', synonyms: ['notes', 'note', 'client notes'] },
-  { key: 'freshbooks_id', label: 'FreshBooks client ID', synonyms: ['client id', 'clientid', 'id', 'customer id'] },
+  { key: 'freshbooks_id', label: 'FreshBooks client ID', synonyms: ['freshbooks client id', 'client id', 'clientid', 'id', 'customer id'] },
 ] as const satisfies readonly FieldDef[];
 export type ClientFieldKey = (typeof CLIENT_FIELDS)[number]['key'];
 
@@ -46,8 +47,11 @@ export const INVOICE_FIELDS = [
   { key: 'line_total', label: 'Line: amount', synonyms: ['line subtotal', 'line amount', 'line total', 'item total', 'item amount'] },
   { key: 'tax1_name', label: 'Line: tax 1 name', synonyms: ['tax 1 type', 'tax 1 name', 'tax name', 'tax 1'] },
   { key: 'tax1_percent', label: 'Line: tax 1 %', synonyms: ['tax 1 rate', 'tax 1 percent', 'tax 1 percentage', 'tax rate', 'tax %'] },
+  { key: 'tax1_amount', label: 'Line: tax 1 amount', synonyms: ['tax 1 amount', 'tax amount'] },
   { key: 'tax2_name', label: 'Line: tax 2 name', synonyms: ['tax 2 type', 'tax 2 name', 'tax 2'] },
   { key: 'tax2_percent', label: 'Line: tax 2 %', synonyms: ['tax 2 rate', 'tax 2 percent', 'tax 2 percentage'] },
+  { key: 'tax2_amount', label: 'Line: tax 2 amount', synonyms: ['tax 2 amount'] },
+  { key: 'line_gross', label: 'Line: total with tax', synonyms: ['line total', 'line total with tax'] },
   { key: 'discount_percent', label: 'Discount %', synonyms: ['discount percentage', 'discount %', 'discount percent', 'discount'] },
   { key: 'invoice_total', label: 'Invoice total', synonyms: ['invoice total', 'total', 'invoice amount', 'amount', 'total amount'] },
   { key: 'amount_paid', label: 'Amount paid', synonyms: ['amount paid', 'paid', 'paid amount', 'total paid', 'payments'] },
@@ -264,8 +268,16 @@ export function buildInvoicePreviews(
         const rate = parseCents(cell(r, mapping.rate));
         const lineTotal = parseCents(cell(r, mapping.line_total));
         if (!name && !desc && rate === null && lineTotal === null) continue;
-        const t1 = parseDecimal3(cell(r, mapping.tax1_percent)) ?? 0;
-        const t2 = parseDecimal3(cell(r, mapping.tax2_percent)) ?? 0;
+        // Tax as a percent; FreshBooks' Invoice Details report gives the tax amount instead, so derive it.
+        const base = lineTotal ?? (rate !== null ? Math.round((qty ?? 1) * rate) : null);
+        const pct = (pctKey: 'tax1_percent' | 'tax2_percent', amtKey: 'tax1_amount' | 'tax2_amount') => {
+          const direct = parseDecimal3(cell(r, mapping[pctKey]));
+          if (direct !== null) return direct;
+          const amt = parseCents(cell(r, mapping[amtKey]));
+          return amt && base ? Math.round((amt / base) * 100 * 1000) / 1000 : 0;
+        };
+        const t1 = pct('tax1_percent', 'tax1_amount');
+        const t2 = pct('tax2_percent', 'tax2_amount');
         const taxNames = [t1 ? cell(r, mapping.tax1_name) || 'Tax' : '', t2 ? cell(r, mapping.tax2_name) || 'Tax 2' : ''].filter(Boolean);
         const line: ImportLine = {
           description: [name, desc].filter(Boolean).join(name && desc ? '\n' : '') || 'Item',
@@ -287,6 +299,11 @@ export function buildInvoicePreviews(
     }
 
     p.expected_total_cents = parseCents(first('invoice_total'));
+    if (p.expected_total_cents === null && mapping.line_gross >= 0 && !p.discount_percent) {
+      // No invoice total in the file: the line totals (tax included) add up to it.
+      const gross = g.rows.map((r) => parseCents(cell(r, mapping.line_gross)));
+      if (gross.every((v) => v !== null)) p.expected_total_cents = gross.reduce((a, b) => a + (b as number), 0);
+    }
     if (p.lines.length === 0) {
       if (p.expected_total_cents === null) p.errors.push('No line items or invoice total to import.');
       else {
@@ -349,3 +366,129 @@ function emptyPreview(key: string, rowNumbers: number[], error?: string): Invoic
 }
 
 const fmt = (c: number) => (c / 100).toFixed(2);
+
+// ---------------------------------------------------------------------------
+// Payments
+// ---------------------------------------------------------------------------
+
+export const PAYMENT_FIELDS = [
+  { key: 'invoice_number', label: 'Invoice number', required: true, synonyms: ['invoice #', 'invoice number', 'invoice no', 'invoice no.', 'invoice', 'number'] },
+  { key: 'payment_for', label: 'Payment for', synonyms: ['payment for', 'applied to'] },
+  { key: 'payment_date', label: 'Payment date', required: true, synonyms: ['date', 'payment date', 'date paid', 'paid date', 'received'] },
+  { key: 'amount', label: 'Amount', required: true, synonyms: ['amount', 'payment amount', 'amount paid', 'paid', 'total'] },
+  { key: 'method', label: 'Method', synonyms: ['payment method', 'method', 'payment type', 'type', 'gateway'] },
+  { key: 'reference', label: 'Reference', synonyms: ['reference', 'transaction id', 'transaction', 'check number', 'check #', 'cheque number', 'reference number'] },
+  { key: 'notes', label: 'Notes', synonyms: ['notes', 'note', 'memo', 'description'] },
+  { key: 'client_name', label: 'Client (for display only)', synonyms: ['client', 'client name', 'organization', 'customer'] },
+  { key: 'currency', label: 'Currency', synonyms: ['currency', 'currency code'] },
+  { key: 'freshbooks_id', label: 'FreshBooks payment ID', synonyms: ['freshbooks payment id', 'payment id', 'paymentid', 'id'] },
+] as const satisfies readonly FieldDef[];
+export type PaymentFieldKey = (typeof PAYMENT_FIELDS)[number]['key'];
+
+export interface TargetInvoice {
+  id: string;
+  invoice_number: string;
+  client_name: string;
+  status: string;
+  balance_cents: number;
+}
+
+export interface ExistingPayment {
+  invoice_id: string;
+  payment_date: string;
+  amount_cents: number;
+  reference: string;
+  freshbooks_id?: string | null;
+}
+
+export interface PaymentPreview {
+  rowNumber: number;
+  invoice_number: string;
+  invoice: { id: string; client_name: string } | null;
+  payment_date: string | null;
+  amount_cents: number;
+  method: PaymentMethod;
+  method_label: string;
+  reference: string;
+  notes: string;
+  freshbooks_id: string;
+  errors: string[];
+  warnings: string[];
+  duplicate?: string;
+}
+
+export function buildPaymentPreviews(
+  rows: string[][],
+  mapping: Mapping<PaymentFieldKey>,
+  opts: { dateOrder: DateOrder; accountCurrency: string; invoices: TargetInvoice[]; existing: ExistingPayment[] },
+): PaymentPreview[] {
+  const invoiceByNumber = new Map(opts.invoices.map((i) => [normalize(i.invoice_number), i]));
+  // Remaining balance per invoice, reduced as earlier rows in the file are accepted.
+  const remaining = new Map(opts.invoices.map((i) => [i.id, Number(i.balance_cents)]));
+  const key = (invoiceId: string, date: string, cents: number) => `${invoiceId}|${date}|${cents}`;
+  const seen = new Map<string, string>();
+  const seenFb = new Map<string, string>();
+  for (const p of opts.existing) {
+    seen.set(key(p.invoice_id, p.payment_date, Number(p.amount_cents)), 'already in SuiteBooks');
+    if (p.freshbooks_id) seenFb.set(p.freshbooks_id, 'already in SuiteBooks');
+  }
+
+  return rows.map((row, i) => {
+    const number = cell(row, mapping.invoice_number);
+    const rawDate = cell(row, mapping.payment_date);
+    const rawAmount = cell(row, mapping.amount);
+    const methodRaw = cell(row, mapping.method);
+    const method = mapPaymentMethod(methodRaw);
+    const p: PaymentPreview = {
+      rowNumber: i + 1,
+      invoice_number: number,
+      invoice: null,
+      payment_date: parseDate(rawDate, opts.dateOrder),
+      amount_cents: parseCents(rawAmount) ?? 0,
+      method,
+      method_label: methodRaw,
+      reference: cell(row, mapping.reference),
+      notes: [cell(row, mapping.notes), method === 'other' && methodRaw ? `FreshBooks type: ${methodRaw}` : ''].filter(Boolean).join(' · '),
+      freshbooks_id: cell(row, mapping.freshbooks_id),
+      errors: [],
+      warnings: [],
+    };
+
+    const paymentFor = cell(row, mapping.payment_for);
+    const inv = number ? invoiceByNumber.get(normalize(number)) : undefined;
+    if (paymentFor && normalize(paymentFor) !== 'invoice') p.errors.push(`Payment for "${paymentFor}", not an invoice; skipped.`);
+    else if (!number) p.errors.push('Missing invoice number.');
+    else if (!inv) p.errors.push(`Invoice ${number} isn't in SuiteBooks. Import invoices first.`);
+    else if (inv.status === 'void') p.errors.push(`Invoice ${number} is void.`);
+    if (inv) p.invoice = { id: inv.id, client_name: inv.client_name };
+
+    if (!p.payment_date) p.errors.push(rawDate ? `Couldn't read date "${rawDate}".` : 'Missing payment date.');
+    const parsed = parseCents(rawAmount);
+    if (parsed === null) p.errors.push(rawAmount ? `Couldn't read amount "${rawAmount}".` : 'Missing amount.');
+    else if (parsed <= 0) p.errors.push('Amount must be more than zero (refunds are skipped).');
+
+    const currency = cell(row, mapping.currency).toUpperCase();
+    if (currency && currency !== opts.accountCurrency) p.errors.push(`Currency ${currency} doesn't match your account currency (${opts.accountCurrency}).`);
+
+    if (!p.errors.length && inv && p.payment_date) {
+      const dupFb = p.freshbooks_id ? seenFb.get(p.freshbooks_id) : undefined;
+      const dup = dupFb ?? seen.get(key(inv.id, p.payment_date, p.amount_cents));
+      if (dup) p.duplicate = dup === 'already in SuiteBooks' ? 'Same payment is already in SuiteBooks' : dup;
+      else {
+        const left = remaining.get(inv.id) ?? 0;
+        if (p.amount_cents > left) {
+          p.errors.push(
+            left <= 0
+              ? `Invoice ${number} has no balance left to pay.`
+              : `More than the ${(left / 100).toFixed(2)} still owed on invoice ${number}.`,
+          );
+        } else {
+          remaining.set(inv.id, left - p.amount_cents);
+          seen.set(key(inv.id, p.payment_date, p.amount_cents), `Same as row ${p.rowNumber} in this file`);
+          if (p.freshbooks_id) seenFb.set(p.freshbooks_id, `Same as row ${p.rowNumber} in this file`);
+        }
+      }
+    }
+    return p;
+  });
+}

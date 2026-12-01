@@ -1,12 +1,12 @@
 /**
- * One-time import from the FreshBooks API into Ledgerly (Supabase).
+ * One-time import from the FreshBooks API into SuiteBooks (Supabase).
  *
  *   npm run import:freshbooks -- --account-email you@example.com --dry-run
  *   npm run import:freshbooks -- --account-email you@example.com
  *
  * Options:
- *   --account-email <email>   Ledgerly login whose account receives the data
- *   --account-id <uuid>       ...or the Ledgerly account id directly
+ *   --account-email <email>   SuiteBooks login whose account receives the data
+ *   --account-id <uuid>       ...or the SuiteBooks account id directly
  *   --business <id>           FreshBooks business account_id (only needed if you have several)
  *   --dry-run                 read everything and report, write nothing
  *
@@ -75,7 +75,7 @@ async function main() {
     process.exit(1);
   }
   fb.setAccountId(business.account_id);
-  console.log(`Importing FreshBooks business "${business.name}" (${business.account_id}) into Ledgerly account ${accountId}${a['dry-run'] ? ' — DRY RUN' : ''}.`);
+  console.log(`Importing FreshBooks business "${business.name}" (${business.account_id}) into SuiteBooks account ${accountId}${a['dry-run'] ? ' — DRY RUN' : ''}.`);
 
   const summary = await runImport(fb, new SupabaseTarget(db, accountId), { dryRun: Boolean(a['dry-run']), log: (m) => console.log(m) });
   console.log(formatSummary(summary));

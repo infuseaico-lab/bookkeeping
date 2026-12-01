@@ -11,7 +11,7 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
       <aside className="relative hidden overflow-hidden bg-chrome p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-2.5">
           <LogoMark className="h-9 w-9" />
-          <span className="text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
+          <span className="text-xl font-semibold tracking-[-0.02em]">SuiteBooks</span>
         </div>
         <div className="max-w-md">
           <p className="text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">Send the invoice. See who owes what. Get paid.</p>
@@ -39,7 +39,7 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-10 flex items-center gap-2.5 lg:hidden">
             <LogoMark className="h-9 w-9" />
-            <span className="text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
+            <span className="text-xl font-semibold tracking-[-0.02em]">SuiteBooks</span>
           </div>
           <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">{title}</h1>
           <p className="mt-2 text-[15px] text-slate-500">{subtitle}</p>

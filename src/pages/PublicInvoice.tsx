@@ -115,7 +115,7 @@ export default function PublicInvoicePage() {
         )}
         {error && <div className="no-print mb-4 rounded-xl bg-rose-50 px-5 py-4 text-sm text-rose-700 ring-1 ring-rose-200">{error}</div>}
         <InvoiceDocument data={data} />
-        <p className="no-print mt-6 text-center text-xs text-slate-400">Powered by Ledgerly</p>
+        <p className="no-print mt-6 text-center text-xs text-slate-400">Powered by SuiteBooks</p>
       </div>
     </div>
   );

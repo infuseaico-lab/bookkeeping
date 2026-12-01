@@ -1,5 +1,5 @@
 -- =============================================================================
--- Ledgerly invoicing schema
+-- SuiteBooks invoicing schema
 -- Money is always stored as integer cents (bigint). Every business table is
 -- scoped by account_id and protected by Row Level Security.
 -- =============================================================================

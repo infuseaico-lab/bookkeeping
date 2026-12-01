@@ -15,7 +15,7 @@ function Brand() {
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-lg">
       <LogoMark className="h-8 w-8" />
-      <span className="text-[19px] font-semibold tracking-[-0.02em] text-white">Ledgerly</span>
+      <span className="text-[19px] font-semibold tracking-[-0.02em] text-white">SuiteBooks</span>
     </Link>
   );
 }

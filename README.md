@@ -1,4 +1,4 @@
-# Ledgerly — lightweight invoicing
+# SuiteBooks
 
 A small FreshBooks-style app with three areas: **Clients**, **Invoices**, and **Payments**, plus a dashboard and settings.
 
@@ -92,12 +92,12 @@ There are two ways in. Both keep FreshBooks invoice numbers, dates and statuses,
 
 ### Option A: API import (recommended, full detail)
 
-A one-time script pulls **all clients, invoices with every line item, and every payment** from the FreshBooks API and writes them into your Ledgerly account.
+A one-time script pulls **all clients, invoices with every line item, and every payment** from the FreshBooks API and writes them into your SuiteBooks account.
 
 1. Apply both migrations in `supabase/migrations/` (the second adds the `freshbooks_id` columns).
 2. Create an app in the FreshBooks developer portal (<https://my.freshbooks.com/#/developer>). Give it read access to your profile, clients, invoices and payments. Add a redirect URI. FreshBooks requires HTTPS, so use your deployed site's helper page, `https://YOUR-SITE.netlify.app/oauth/freshbooks`. It just displays the code for you to paste.
 3. Fill in `.env`: `FRESHBOOKS_CLIENT_ID`, `FRESHBOOKS_CLIENT_SECRET`, `FRESHBOOKS_REDIRECT_URI`, plus `SUPABASE_URL` (or `VITE_SUPABASE_URL`) and `SUPABASE_SERVICE_ROLE_KEY`.
-4. Sign up in Ledgerly first, then do a dry run (reads everything, writes nothing):
+4. Sign up in SuiteBooks first, then do a dry run (reads everything, writes nothing):
    ```bash
    npm run import:freshbooks -- --account-email you@example.com --dry-run
    ```
@@ -123,13 +123,19 @@ If you have several FreshBooks businesses, the script lists them; re-run with `-
 
 ### Option B: CSV import (in the app)
 
-**Settings → Import data → Import from FreshBooks.** Import the Clients CSV first, then the Invoices CSV (Reports → Invoice Details gives one row per line item; the plain invoice export gives one row per invoice).
+**Settings → Import & export.** Import in this order: Clients, Invoices, then Payments.
 
-- Columns are matched automatically and can be changed; a sample value is shown for each.
-- The preview flags duplicate clients by email or company name, against existing clients and within the file. Duplicates are skipped unless you tick "Import anyway".
-- It also flags invoices whose number already exists (skipped), unreadable dates, currency mismatches, and totals that differ from the file.
-- Invoices are matched to clients by email or name; unknown clients are created.
-- The CSV has no individual payments, so the paid amount becomes one payment per invoice (method "Other", dated on the Date Paid column if present).
+| Tab | Export it from FreshBooks | What happens |
+| --- | --- | --- |
+| 1. Clients | Clients → More actions → Export to CSV | Duplicates (same email or company name, already in SuiteBooks or earlier in the file) are skipped unless you tick "Import anyway". |
+| 2. Invoices | Reports → Invoice Details → Export (one row per line item) | Keeps numbers, dates and statuses; matches clients by email or name and creates missing ones; flags existing numbers, bad dates, other currencies and totals that differ from the file. |
+| 3. Payments | Reports → Payments Collected → Export | Each payment is linked to its invoice by number and the balance updates. Flags unknown or void invoices, amounts above what's still owed (checked row by row), refunds, other currencies and duplicates. |
+
+Columns are matched automatically and can be changed; a sample value is shown for each. If you'll import the Payments file, untick "Record each invoice's paid amount as one payment" on the Invoices tab so payments aren't counted twice.
+
+### Export
+
+**Settings → Import & export → Export** downloads three CSV files: clients, invoices (one row per line item, with totals, amount paid and balance) and payments. They use FreshBooks' column names, open in any spreadsheet, and SuiteBooks imports them back without column matching.
 
 ## Feature checklist
 
@@ -139,6 +145,6 @@ If you have several FreshBooks businesses, the script lists them; re-run with `-
 - **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email with PDF attached; list with status/client/date filters, search, and totals.
 - **Public invoice page:** `/i/:token`, no login, marks Viewed, PDF download, Pay now (Stripe).
 - **Payments:** record/edit/delete with date, amount, method, reference, notes; partial and multiple payments; list with date/client/method filters and total collected.
-- **Import:** FreshBooks API script and in-app CSV import (see above).
-- **Dark mode:** Settings → Appearance offers Light, Dark or Match my device, saved on the account. Invoices (in-app preview, client page and PDF) always stay light.
+- **Import & export:** FreshBooks API script; in-app CSV import of clients, invoices and payments; CSV export of all three (see above).
+- **Dark mode:** Settings → Appearance offers Dark (the default), Light or Match my device, saved on the account. Invoices (in-app preview, client page and PDF) always stay light.
 - **Dashboard:** outstanding, overdue, collected this month/year, recent invoices and payments, 12-month bar chart.
