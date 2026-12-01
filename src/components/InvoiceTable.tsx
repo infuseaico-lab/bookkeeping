@@ -16,7 +16,7 @@ export function InvoiceTable({ rows, showClient = true, compact = false }: { row
             <Th>Invoice</Th>
             {showClient && <Th className="hidden sm:table-cell">Client</Th>}
             {!compact && <Th className="hidden md:table-cell">Issued</Th>}
-            <Th className="hidden md:table-cell">Due</Th>
+            {!compact && <Th className="hidden md:table-cell">Due</Th>}
             <Th>Status</Th>
             <Th align="right">Total</Th>
             {!compact && <Th align="right" className="hidden lg:table-cell">Balance</Th>}
@@ -31,11 +31,11 @@ export function InvoiceTable({ rows, showClient = true, compact = false }: { row
               </td>
               {showClient && <td className="hidden px-4 py-3 text-sm text-slate-700 sm:table-cell">{r.client_name}</td>}
               {!compact && <td className="hidden whitespace-nowrap px-4 py-3 text-sm text-slate-600 md:table-cell">{fmt.date(r.issue_date)}</td>}
-              <td className="hidden whitespace-nowrap px-4 py-3 text-sm text-slate-600 md:table-cell">{fmt.date(r.due_date)}</td>
+              {!compact && <td className="hidden whitespace-nowrap px-4 py-3 text-sm text-slate-600 md:table-cell">{fmt.date(r.due_date)}</td>}
               <td className="px-4 py-3">
                 <StatusBadge status={r.display_status} />
               </td>
-              <td className="px-4 py-3 text-right text-sm font-medium tabular-nums text-slate-900">{fmt.money(r.total_cents)}</td>
+              <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-slate-900">{fmt.money(r.total_cents)}</td>
               {!compact && <td className="hidden px-4 py-3 text-right text-sm tabular-nums text-slate-700 lg:table-cell">{r.status === 'void' ? '—' : fmt.money(r.balance_cents)}</td>}
             </tr>
           ))}
@@ -49,11 +49,13 @@ export function PaymentTable({
   rows,
   showClient = true,
   showInvoice = true,
+  compact = false,
   onRowClick,
 }: {
   rows: PaymentListRow[];
   showClient?: boolean;
   showInvoice?: boolean;
+  compact?: boolean;
   onRowClick?: (p: PaymentListRow) => void;
 }) {
   const fmt = useFormat();
@@ -66,7 +68,7 @@ export function PaymentTable({
             <Th>Date</Th>
             {showInvoice && <Th>Invoice</Th>}
             {showClient && <Th className="hidden sm:table-cell">Client</Th>}
-            <Th className="hidden md:table-cell">Method</Th>
+            {!compact && <Th className="hidden md:table-cell">Method</Th>}
             <Th align="right">Amount</Th>
           </tr>
         </thead>
@@ -81,11 +83,13 @@ export function PaymentTable({
                 </td>
               )}
               {showClient && <td className="hidden px-4 py-3 text-sm text-slate-700 sm:table-cell">{p.client_name}</td>}
-              <td className="hidden px-4 py-3 text-sm text-slate-600 md:table-cell">
-                {methodLabel(p.method)}
-                {p.reference && <span className="text-slate-400"> · {p.reference}</span>}
-              </td>
-              <td className="px-4 py-3 text-right text-sm font-medium tabular-nums text-emerald-700">{fmt.money(p.amount_cents)}</td>
+              {!compact && (
+                <td className="hidden px-4 py-3 text-sm text-slate-600 md:table-cell">
+                  {methodLabel(p.method)}
+                  {p.reference && <span className="text-slate-400"> · {p.reference}</span>}
+                </td>
+              )}
+              <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-emerald-700">{fmt.money(p.amount_cents)}</td>
             </tr>
           ))}
         </tbody>

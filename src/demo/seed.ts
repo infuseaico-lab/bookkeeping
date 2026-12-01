@@ -1,0 +1,214 @@
+/** Sample data for the demo build: a small design studio with a year of history, dated relative to today. */
+import { calcInvoice } from '../../shared/calc';
+import type { Account, Client, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, TaxRate } from '../../shared/types';
+
+export type ItemRow = InvoiceItem & { id: string; invoice_id: string };
+export interface DemoDb {
+  accounts: Account[];
+  clients: Client[];
+  tax_rates: (TaxRate & { account_id: string })[];
+  invoices: Invoice[];
+  invoice_items: ItemRow[];
+  payments: (Payment & { account_id: string })[];
+}
+
+let n = 0;
+const id = (prefix: string) => `${prefix}-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+let s = 20261;
+const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const pick = <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (d: string, k: number) => {
+  const [y, m, dd] = d.split('-').map(Number);
+  return iso(new Date(y, m - 1, dd + k));
+};
+const token = () => Array.from({ length: 48 }, () => '0123456789abcdef'[Math.floor(rand() * 16)]).join('');
+
+const CATALOG = [
+  { d: 'Brand strategy workshop (half day)', q: [1], r: 180000, tax: false },
+  { d: 'Logo and identity design', q: [1], r: 240000, tax: false },
+  { d: 'Website design, per page', q: [3, 4, 5, 6], r: 65000, tax: false },
+  { d: 'Front-end development', q: [8, 12, 16, 22.5], r: 12500, tax: false },
+  { d: 'Copywriting', q: [4, 6, 9.5], r: 9500, tax: false },
+  { d: 'Monthly site maintenance', q: [1], r: 35000, tax: false },
+  { d: 'Product photography, half day', q: [1], r: 90000, tax: false },
+  { d: 'Printed business cards (500)', q: [1, 2], r: 14500, tax: true },
+  { d: 'Large-format window decal', q: [1, 2], r: 32000, tax: true },
+] as const;
+
+export function seed(ownerId: string): DemoDb {
+  const accountId = id('a0000000');
+  const account: Account = {
+    id: accountId,
+    owner_id: ownerId,
+    business_name: 'Brightline Studio',
+    email: 'hello@brightline.example',
+    phone: '(303) 555-0142',
+    country: 'United States',
+    address_line1: '1550 Wynkoop St',
+    address_line2: 'Suite 210',
+    city: 'Denver',
+    state: 'CO',
+    zip: '80202',
+    tax_id: '84-1234567',
+    logo_url: null,
+    currency: 'USD',
+    date_format: 'MMM D, YYYY',
+    invoice_prefix: 'INV-',
+    next_invoice_number: 1,
+    default_payment_terms: 'net_30',
+    default_notes: 'Thank you for your business!',
+    default_terms: 'Payment due within the terms above. Bank transfer details on request.',
+    stripe_enabled: false,
+  };
+
+  const tax = { id: id('t0000000'), account_id: accountId, name: 'Denver sales tax', rate: 8.81 };
+  const taxRates = [tax, { id: id('t0000000'), account_id: accountId, name: 'Colorado state tax', rate: 2.9 }];
+
+  const mk = (first: string, last: string, company: string, email: string, phone: string, city: string, state: string, zip: string, line1: string, notes = '', archived = false): Client => ({
+    id: id('c0000000'),
+    account_id: accountId,
+    first_name: first,
+    last_name: last,
+    company_name: company,
+    email,
+    phone,
+    business_phone: '',
+    mobile_phone: '',
+    country: 'United States',
+    address_line1: line1,
+    address_line2: '',
+    city,
+    state,
+    zip,
+    notes,
+    archived,
+    created_at: new Date().toISOString(),
+  });
+  const clients = [
+    mk('Maya', 'Chen', 'Juniper Coffee Roasters', 'maya@junipercoffee.example', '(303) 555-0117', 'Denver', 'CO', '80205', '2901 Larimer St', 'Prefers invoices on the 1st.'),
+    mk('Sam', 'Ortiz', 'Alpine Physical Therapy', 'billing@alpinept.example', '(720) 555-0188', 'Boulder', 'CO', '80302', '1120 Pearl St'),
+    mk('Lena', 'Brooks', 'Harbor & Pine Realty', 'lena@harborpine.example', '(303) 555-0163', 'Golden', 'CO', '80401', '714 Washington Ave'),
+    mk('Theo', 'Grant', 'Fieldnote Outfitters', 'accounts@fieldnote.example', '(970) 555-0129', 'Fort Collins', 'CO', '80524', '200 Linden St'),
+    mk('Priya', 'Patel', 'Northside Animal Clinic', 'priya@northsidevet.example', '(303) 555-0104', 'Denver', 'CO', '80211', '3800 Tejon St', 'Pays by check.'),
+    mk('Jonah', 'Weiss', 'Kestrel Labs', 'ap@kestrellabs.example', '(720) 555-0175', 'Denver', 'CO', '80216', '3500 Blake St'),
+    mk('Rosa', 'Delgado', '', 'rosa.delgado@example.com', '(303) 555-0136', 'Lakewood', 'CO', '80226', '88 Garrison St'),
+    mk('Ana', 'Ruiz', 'Copper Kettle Bakery', 'ana@copperkettle.example', '(303) 555-0151', 'Denver', 'CO', '80218', '1201 E 13th Ave', 'Closed in spring; kept for records.', true),
+  ];
+  const active = clients.filter((c) => !c.archived);
+
+  const invoices: Invoice[] = [];
+  const items: ItemRow[] = [];
+  const payments: (Payment & { account_id: string })[] = [];
+  const now = new Date();
+  const todayIso = iso(now);
+  const methods: PaymentMethod[] = ['bank_transfer', 'bank_transfer', 'check', 'zelle', 'credit_card', 'cash'];
+  const termsDays: Record<string, number> = { due_on_receipt: 0, net_15: 15, net_30: 30 };
+
+  // Two or three invoices per month over the last 12 months.
+  const plan: { issue: string; client: Client }[] = [];
+  for (let m = 11; m >= 0; m--) {
+    const count = m === 0 ? 3 : 2 + (rand() > 0.6 ? 1 : 0);
+    for (let k = 0; k < count; k++) {
+      const maxDay = m === 0 ? Math.max(1, now.getDate()) : 26;
+      const day = 1 + Math.floor(rand() * maxDay);
+      const d = new Date(now.getFullYear(), now.getMonth() - m, Math.min(day, maxDay));
+      const client = m >= 9 && k === 0 ? clients[7] : pick(active);
+      plan.push({ issue: iso(d), client });
+    }
+  }
+  plan.sort((a, b) => a.issue.localeCompare(b.issue));
+
+  plan.forEach((p, idx) => {
+    const terms = pick(['net_15', 'net_30', 'net_30', 'due_on_receipt'] as const) as PaymentTerms;
+    const invId = id('i0000000');
+    const lines = Array.from({ length: 1 + Math.floor(rand() * 3) }, () => pick(CATALOG));
+    const uniq = [...new Set(lines)];
+    const rows: ItemRow[] = uniq.map((c, pos) => ({
+      id: id('l0000000'),
+      invoice_id: invId,
+      position: pos,
+      description: c.d,
+      quantity: pick(c.q),
+      rate_cents: c.r,
+      tax_rate_id: c.tax ? tax.id : null,
+      tax_name: c.tax ? tax.name : '',
+      tax_rate: c.tax ? tax.rate : 0,
+      line_total_cents: 0,
+      tax_cents: 0,
+    }));
+    const discount = rand() > 0.85 ? { type: 'percent' as const, percent: 10 } : { type: 'none' as const, percent: 0 };
+    const total = calcInvoice(rows, { ...discount, fixed_cents: 0 }).total;
+    const age = Math.round((now.getTime() - new Date(p.issue + 'T12:00:00').getTime()) / 86400000);
+    const isLast = idx >= plan.length - 2;
+
+    const inv: Invoice = {
+      id: invId,
+      account_id: accountId,
+      client_id: p.client.id,
+      invoice_number: `INV-${String(idx + 1).padStart(4, '0')}`,
+      issue_date: p.issue,
+      due_date: addDays(p.issue, termsDays[terms] ?? 30),
+      payment_terms: terms,
+      po_number: rand() > 0.7 ? `PO-${1000 + Math.floor(rand() * 9000)}` : '',
+      discount_type: discount.type,
+      discount_percent: discount.percent,
+      discount_fixed_cents: 0,
+      notes: account.default_notes,
+      terms: account.default_terms,
+      subtotal_cents: 0,
+      discount_cents: 0,
+      tax_cents: 0,
+      total_cents: 0,
+      amount_paid_cents: 0,
+      balance_cents: 0,
+      status: 'draft',
+      public_token: token(),
+      sent_at: isLast ? null : `${p.issue}T16:00:00.000Z`,
+      viewed_at: null,
+      voided_at: null,
+      created_at: `${p.issue}T15:00:00.000Z`,
+    };
+    items.push(...rows);
+    invoices.push(inv);
+    if (isLast) return; // newest two stay drafts
+
+    const pay = (date: string, amount: number) => {
+      const method = pick(methods);
+      payments.push({
+        id: id('p0000000'),
+        account_id: accountId,
+        invoice_id: invId,
+        client_id: p.client.id,
+        payment_date: date > todayIso ? todayIso : date,
+        amount_cents: amount,
+        method,
+        reference: method === 'check' ? `#${1000 + Math.floor(rand() * 900)}` : method === 'bank_transfer' ? `ACH ${Math.floor(rand() * 900000 + 100000)}` : '',
+        notes: '',
+        stripe_session_id: null,
+        created_at: `${date}T18:00:00.000Z`,
+      });
+    };
+
+    if (idx === 5) inv.voided_at = `${addDays(p.issue, 3)}T10:00:00.000Z`;
+    else if (age > 60) {
+      if (idx === 9) pay(addDays(p.issue, 20), Math.round(total / 2)); // long-overdue partial
+      else if (idx !== 13) pay(addDays(p.issue, 5 + Math.floor(rand() * 25)), total); // idx 13 stays unpaid (overdue)
+      if (idx !== 13) inv.viewed_at = `${addDays(p.issue, 1)}T09:00:00.000Z`;
+    } else if (age > 20) {
+      const r = rand();
+      inv.viewed_at = `${addDays(p.issue, 1)}T09:00:00.000Z`;
+      if (r > 0.45) pay(addDays(p.issue, 10 + Math.floor(rand() * 10)), total);
+      else if (r > 0.2) {
+        pay(addDays(p.issue, 7), Math.round(total * 0.4));
+        pay(addDays(p.issue, 18), Math.round(total * 0.3));
+      }
+    } else if (age > 3) {
+      if (rand() > 0.5) inv.viewed_at = `${addDays(p.issue, 1)}T09:00:00.000Z`;
+      if (rand() > 0.6) pay(todayIso, total);
+    }
+  });
+
+  account.next_invoice_number = invoices.length + 1;
+  return { accounts: [account], clients, tax_rates: taxRates, invoices, invoice_items: items, payments };
+}

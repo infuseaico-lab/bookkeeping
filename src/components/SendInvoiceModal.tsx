@@ -3,6 +3,7 @@ import type { InvoiceListRow } from '../lib/types';
 import { callFunction, publicInvoiceUrl } from '../lib/invoiceActions';
 import { useAccount, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
+import { IS_DEMO } from '../lib/demo';
 import { Button, FormError, Input, Modal, Textarea } from './ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,7 +44,7 @@ export default function SendInvoiceModal({ open, invoice, onClose, onSent }: { o
     setFormError(null);
     try {
       await callFunction('send-invoice', { invoice_id: invoice.id, to: recipients, subject: subject.trim(), message });
-      toast(`Invoice sent to ${recipients.join(', ')}`);
+      toast(IS_DEMO ? 'Demo: no email was sent. The invoice is now marked as sent.' : `Invoice sent to ${recipients.join(', ')}`, IS_DEMO ? 'info' : 'success');
       onSent();
     } catch (err) {
       setFormError((err as Error).message);

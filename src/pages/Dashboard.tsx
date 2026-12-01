@@ -121,7 +121,7 @@ export default function DashboardPage() {
         </Card>
         <Card>
           <CardHeader title="Recent payments" action={<Link to="/payments" className="text-sm font-medium text-brand-600 hover:text-brand-700">View all</Link>} />
-          {data.recentPayments.length ? <PaymentTable rows={data.recentPayments} /> : <EmptyState title="No payments yet" />}
+          {data.recentPayments.length ? <PaymentTable rows={data.recentPayments} compact /> : <EmptyState title="No payments yet" />}
         </Card>
       </div>
     </>

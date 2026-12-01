@@ -335,3 +335,14 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS
     </svg>
   );
 }
+
+/** App mark, inline so it renders anywhere (including the single-file demo). */
+export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 32 32" aria-hidden>
+      <rect width="32" height="32" rx="7" fill="#1f5ad6" />
+      <path d="M10 8h8l4 4v12H10z" fill="#fff" />
+      <path d="M13 16h6M13 19h6M13 22h4" stroke="#1f5ad6" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}

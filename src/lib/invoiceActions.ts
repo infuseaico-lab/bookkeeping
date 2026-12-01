@@ -1,4 +1,5 @@
-import { authHeaders } from './supabase';
+import { authHeaders, supabase } from './supabase';
+import { IS_DEMO } from './demo';
 
 export function publicInvoiceUrl(token: string): string {
   return `${window.location.origin}/i/${token}`;
@@ -6,6 +7,7 @@ export function publicInvoiceUrl(token: string): string {
 
 /** Fetch the PDF from the Netlify Function and trigger a browser download. */
 export async function downloadInvoicePdf(token: string, invoiceNumber: string): Promise<void> {
+  if (IS_DEMO) throw new Error('PDF download is turned off in the demo. In the deployed app this downloads the invoice as a PDF.');
   const res = await fetch(`/.netlify/functions/invoice-pdf?token=${encodeURIComponent(token)}`, {
     headers: await authHeaders(),
   });
@@ -41,6 +43,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 
 /** POST JSON to a Netlify Function, returning parsed JSON or throwing a readable error. */
 export async function callFunction<T>(name: string, body: unknown, withAuth = true): Promise<T> {
+  if (IS_DEMO) return demoFunction<T>(name, body);
   const res = await fetch(`/.netlify/functions/${name}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(withAuth ? await authHeaders() : {}) },
@@ -59,4 +62,14 @@ export async function callFunction<T>(name: string, body: unknown, withAuth = tr
     throw new Error(msg || `Request failed (${res.status})`);
   }
   return json as T;
+}
+
+/** Demo build: simulate the server functions without sending anything. */
+async function demoFunction<T>(name: string, body: unknown): Promise<T> {
+  if (name === 'send-invoice') {
+    const { invoice_id } = body as { invoice_id: string };
+    await supabase.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', invoice_id).is('sent_at', null);
+    return { ok: true } as T;
+  }
+  throw new Error('Card payments are turned off in the demo.');
 }

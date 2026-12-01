@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { Button, FormError, Input } from '../components/ui';
+import { Button, FormError, Input, LogoMark } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -10,7 +10,7 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
     <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12">
       <div className="mx-auto w-full max-w-sm">
         <div className="mb-8 flex items-center justify-center gap-2.5">
-          <img src="/favicon.svg" alt="" className="h-10 w-10" />
+          <LogoMark className="h-10 w-10" />
           <span className="text-2xl font-semibold tracking-tight">Ledgerly</span>
         </div>
         <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { IS_DEMO } from '../lib/demo';
 import { supabase } from '../lib/supabase';
 import type { InvoiceDocumentData } from '../lib/types';
 import { callFunction, downloadInvoicePdf } from '../lib/invoiceActions';
@@ -14,6 +15,7 @@ export default function PublicInvoicePage() {
   const [busy, setBusy] = useState<null | 'pay' | 'pdf'>(null);
   const [error, setError] = useState<string | null>(null);
   const viewedRef = useRef(false);
+  const navigate = useNavigate();
   const paymentResult = params.get('payment');
 
   const load = useCallback(async () => {
@@ -83,6 +85,11 @@ export default function PublicInvoicePage() {
   return (
     <div className="min-h-screen bg-slate-100 py-6 sm:py-10">
       <div className="mx-auto max-w-4xl px-4">
+        {IS_DEMO && (
+          <button onClick={() => navigate(-1)} className="no-print mb-4 inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+            <Icon name="chevron-left" className="h-4 w-4" /> Back to the app (you are viewing this invoice as your client would)
+          </button>
+        )}
         <div className="no-print mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-sm text-slate-600">
             Invoice from <span className="font-medium text-slate-900">{data.business.business_name}</span>

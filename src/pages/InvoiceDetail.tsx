@@ -8,6 +8,7 @@ import { methodLabel } from '../../shared/format';
 import { toISODate } from '../lib/dates';
 import { useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
+import { IS_DEMO } from '../lib/demo';
 import InvoiceDocument from '../components/InvoiceDocument';
 import PaymentFormModal from '../components/PaymentFormModal';
 import SendInvoiceModal from '../components/SendInvoiceModal';
@@ -160,6 +161,12 @@ export default function InvoiceDetailPage() {
                 { label: 'Mark as sent', icon: 'check', onClick: () => void markSent(), hidden: !isDraft },
                 { label: 'Download PDF', icon: 'download', onClick: downloadPdf, disabled: busy === 'pdf' },
                 { label: 'Copy public link', icon: 'link', onClick: copyLink, hidden: isVoid },
+                {
+                  label: 'View as client',
+                  icon: 'invoices',
+                  hidden: isDraft,
+                  onClick: () => (IS_DEMO ? navigate(`/i/${inv.public_token}`) : window.open(publicInvoiceUrl(inv.public_token), '_blank', 'noopener')),
+                },
                 { label: 'Duplicate', icon: 'copy', onClick: () => navigate(`/invoices/new?from=${inv.id}`) },
                 { label: 'Void invoice', icon: 'ban', onClick: voidInvoice, hidden: isVoid || isDraft, danger: true },
                 { label: 'Delete draft', icon: 'trash', onClick: deleteDraft, hidden: !isDraft, danger: true },

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Icon, cx } from './ui';
+import { IS_DEMO } from '../lib/demo';
+import { Icon, LogoMark, cx } from './ui';
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
@@ -14,7 +15,7 @@ const NAV = [
 function Brand() {
   return (
     <div className="flex items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className="h-8 w-8" />
+      <LogoMark />
       <span className="text-lg font-semibold tracking-tight text-white">Ledgerly</span>
     </div>
   );
@@ -89,6 +90,11 @@ export default function Layout() {
       )}
 
       <main className="lg:pl-60">
+        {IS_DEMO && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-900 sm:text-sm">
+            Demo with sample data. Changes last until you reload. Emails, PDF downloads and card payments are simulated.
+          </div>
+        )}
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </div>

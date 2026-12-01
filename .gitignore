@@ -6,3 +6,4 @@ dist
 .netlify
 *.local
 *.tsbuildinfo
+dist-demo

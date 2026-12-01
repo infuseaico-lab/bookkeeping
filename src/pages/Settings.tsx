@@ -7,6 +7,7 @@ import type { Account, TaxRate } from '../lib/types';
 import { CURRENCIES, DATE_FORMATS, PAYMENT_TERMS, formatDate, formatMoney } from '../../shared/format';
 import { useAccount, useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
+import { IS_DEMO } from '../lib/demo';
 import { Button, Card, FormError, Icon, Input, PageHeader, Select, Textarea } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -107,6 +108,19 @@ function BusinessSection() {
     if (!['image/png', 'image/jpeg'].includes(file.type)) return toast('Logo must be a PNG or JPEG image.', 'error');
     if (file.size > 2 * 1024 * 1024) return toast('Logo must be smaller than 2 MB.', 'error');
     setUploading(true);
+    if (IS_DEMO) {
+      // No storage in the demo: keep the image inline.
+      const dataUrl = await new Promise<string>((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result));
+        r.onerror = rej;
+        r.readAsDataURL(file);
+      });
+      await supabase.from('accounts').update({ logo_url: dataUrl }).eq('id', account.id);
+      setUploading(false);
+      await refreshAccount();
+      return toast('Logo updated');
+    }
     const path = `${account.id}/logo-${Date.now()}.${file.type === 'image/png' ? 'png' : 'jpg'}`;
     const { error: upErr } = await supabase.storage.from('logos').upload(path, file, { upsert: true, contentType: file.type });
     if (upErr) {
@@ -402,6 +416,7 @@ function OnlinePaymentsSection() {
   const [status, setStatus] = useState<{ configured: boolean; mode: string | null } | null | 'error'>(null);
 
   useEffect(() => {
+    if (IS_DEMO) return setStatus({ configured: false, mode: null });
     fetch('/.netlify/functions/stripe-status')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setStatus)
@@ -421,7 +436,9 @@ function OnlinePaymentsSection() {
               ? 'Could not reach the server functions (run with `netlify dev` or deploy).'
               : status.configured
                 ? `Stripe connected (${status.mode} mode)`
-                : 'Stripe is not connected. Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in your Netlify environment.'}
+                : IS_DEMO
+                  ? 'Stripe is not connected in the demo.'
+                  : 'Stripe is not connected. Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in your Netlify environment.'}
         </div>
         <label className="flex items-start gap-3">
           <input
