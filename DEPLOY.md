@@ -26,6 +26,7 @@ About an hour, most of it waiting for DNS. Do the steps in order: the site needs
 4. **Authentication → URL Configuration**
    - Site URL: `https://suitebooks.online`
    - Redirect URLs: add `https://suitebooks.online/**` and `https://www.suitebooks.online/**`
+   These let the sign-up confirmation and **Forgot password** emails link back to the site (password resets land on `/reset-password`).
 5. **Authentication → Emails → SMTP Settings** (recommended): Supabase's built-in sender only manages a few sign-up and confirmation emails an hour. Turn on custom SMTP with the same mailbox as in step 4 below, so confirmation emails arrive reliably and come from you.
 
 ## 2. Netlify (the site)
@@ -105,6 +106,7 @@ To send from an `@suitebooks.online` address, the mailbox has to be on that doma
 Anyone can sign up on the live site, and **every account sends email through your mailbox and takes card payments into your Stripe account**. So once your own account works:
 
 - **Supabase → Authentication → Sign In / Providers → Email**: turn off **Allow new users to sign up**.
+- **Netlify → environment variables**: add `VITE_SIGNUPS` = `off` and redeploy. This hides "Create an account" on the sign-in page. Forgot password keeps working.
 
 Also worth doing:
 - The GitHub repository is **public**: anyone can read the code. No passwords or keys are in it (they live only in Netlify), but you can make it private under GitHub **Settings → General → Danger zone → Change visibility**. Netlify keeps working.
@@ -118,4 +120,5 @@ Also worth doing:
 - [ ] **Settings → Email → Send test email** arrives
 - [ ] Create an invoice, send it to yourself, open the link in a private window, and download the PDF
 - [ ] (Stripe) Pay it with the test card; the payment appears and the status changes to Paid
-- [ ] New sign-ups turned off
+- [ ] Sign out, use **Forgot password?**, open the emailed link, and set a new password
+- [ ] New sign-ups turned off, and "Create an account" no longer shows

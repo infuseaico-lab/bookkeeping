@@ -45,6 +45,7 @@ export default function SettingsPage() {
       )}
       <BusinessSection />
       <AppearanceSection />
+      <PasswordSection />
       <InvoiceDefaultsSection />
       <EmailSection />
       <ItemsSection />
@@ -328,6 +329,53 @@ function AppearanceSection() {
           );
         })}
       </div>
+    </Section>
+  );
+}
+
+function PasswordSection() {
+  const { session } = useAuth();
+  const { toast } = useUI();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (password.length < 8) errs.password = 'Use at least 8 characters.';
+    else if (confirm !== password) errs.confirm = 'The two passwords don’t match.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSaving(true);
+    setError(null);
+    const { error: err } = await supabase.auth.updateUser({ password });
+    setSaving(false);
+    if (err) return setError(/different from the old/i.test(err.message) ? 'Choose a password different from your current one.' : err.message);
+    setPassword('');
+    setConfirm('');
+    toast('Password changed');
+  };
+
+  return (
+    <Section id="password" title="Sign-in" description="The email and password you sign in with. Forgot it? Use “Forgot password?” on the sign-in page.">
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <FormError message={error} />
+        <p className="text-sm text-slate-600">
+          Signed in as <span className="font-medium text-ink-900">{session?.user.email}</span>
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="New password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="At least 8 characters." />
+          <Input label="Confirm new password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={errors.confirm} />
+        </div>
+        <div className="flex justify-end">
+          <Button type="submit" loading={saving} disabled={!password}>
+            Change password
+          </Button>
+        </div>
+      </form>
     </Section>
   );
 }

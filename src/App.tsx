@@ -5,7 +5,7 @@ import { useAuth } from './context/AuthContext';
 import { isConfigured } from './lib/supabase';
 import Layout from './components/Layout';
 import { PageLoader } from './components/ui';
-import { LoginPage, SignupPage } from './pages/Auth';
+import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from './pages/Auth';
 import DashboardPage from './pages/Dashboard';
 import ClientsPage from './pages/Clients';
 import ClientDetailPage from './pages/ClientDetail';
@@ -62,6 +62,9 @@ export default function App() {
       <Route path="/oauth/freshbooks" element={<FreshbooksCallbackPage />} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/signup" element={<GuestOnly><SignupPage /></GuestOnly>} />
+      <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
+      {/* Not guest-only: the emailed link signs the person in so they can set a new password. */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<DashboardPage />} />
         <Route path="clients" element={<ClientsPage />} />

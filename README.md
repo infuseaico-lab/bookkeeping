@@ -50,6 +50,7 @@ Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | browser | Safe to expose. |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | functions | Optional; fall back to the `VITE_` values. |
 | `SUPABASE_SERVICE_ROLE_KEY` | functions | **Secret.** Used only by Stripe checkout/webhook. |
+| `VITE_SIGNUPS` | browser | Set to `off` to hide "Create an account" (also turn sign-ups off in Supabase). |
 | `APP_URL` | functions | Public site URL for email links and Stripe redirects. Defaults to Netlify's `URL`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email functions | Send invoices from your own mailbox. See [Email](#email-invoices-and-reminders). `SMTP_FROM` is optional (defaults to `SMTP_USER`). |
 | `RESEND_API_KEY`, `EMAIL_FROM` | email functions | Alternative to SMTP: [Resend](https://resend.com). The `EMAIL_FROM` domain must be verified in Resend. Used only when SMTP isn't set. |
@@ -165,7 +166,7 @@ Columns are matched automatically and can be changed; a sample value is shown fo
 
 ## Feature checklist
 
-- **Auth:** email/password sign-up and login; one business account per user.
+- **Auth:** email/password sign-up and sign-in, forgot password (emailed reset link → choose a new password), change password in Settings, resend the confirmation email, and `VITE_SIGNUPS=off` to hide sign-up; one business account per user.
 - **Settings:** business profile with logo upload, invoice number prefix and next number, default terms/notes, saved tax rates, currency and date format, Stripe toggle.
 - **Clients:** search, sort, active/archived filter, totals per client (invoiced/paid/outstanding), detail page with invoices, payments and balance, create/edit/archive/delete (delete blocked when invoices exist).
 - **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email (from your own mailbox, with CC and the PDF attached), payment reminders, email history per invoice, bulk email from the list; list with status/client/date filters, search, and totals.

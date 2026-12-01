@@ -545,7 +545,13 @@ export async function handleRequest(input: RequestInfo | URL, init?: RequestInit
   try {
     if (path.startsWith('/auth/v1/')) {
       if (path.endsWith('/logout')) return new Response(null, { status: 204 });
-      if (path.endsWith('/user')) return json(200, user);
+      if (path.endsWith('/user')) return json(200, user); // also "update password"
+      if (path.endsWith('/recover') || path.endsWith('/resend')) return json(200, {});
+      if (path.endsWith('/token') && url.searchParams.get('grant_type') === 'password') {
+        // Any password works, but only for the sample account's email.
+        if (String(body?.email ?? '').toLowerCase() !== user.email || !body?.password)
+          return json(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+      }
       return json(200, demoSession);
     }
     if (path.startsWith('/storage/v1/')) return json(200, {});
