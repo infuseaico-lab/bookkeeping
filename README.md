@@ -86,6 +86,51 @@ The webhook is idempotent per Checkout Session and never records more than the r
 
 **Scope note:** payments go to the single Stripe account whose keys are configured for the deployment. That suits a deployment for one business. If several unrelated businesses will share one deployment, each needs its own Stripe account through Stripe Connect, which isn't built here.
 
+## Importing from FreshBooks
+
+There are two ways in. Both keep FreshBooks invoice numbers, dates and statuses, link payments to their invoices, and recalculate balances.
+
+### Option A: API import (recommended, full detail)
+
+A one-time script pulls **all clients, invoices with every line item, and every payment** from the FreshBooks API and writes them into your Ledgerly account.
+
+1. Apply both migrations in `supabase/migrations/` (the second adds the `freshbooks_id` columns).
+2. Create an app in the FreshBooks developer portal (<https://my.freshbooks.com/#/developer>). Give it read access to your profile, clients, invoices and payments. Add a redirect URI. FreshBooks requires HTTPS, so use your deployed site's helper page, `https://YOUR-SITE.netlify.app/oauth/freshbooks`. It just displays the code for you to paste.
+3. Fill in `.env`: `FRESHBOOKS_CLIENT_ID`, `FRESHBOOKS_CLIENT_SECRET`, `FRESHBOOKS_REDIRECT_URI`, plus `SUPABASE_URL` (or `VITE_SUPABASE_URL`) and `SUPABASE_SERVICE_ROLE_KEY`.
+4. Sign up in Ledgerly first, then do a dry run (reads everything, writes nothing):
+   ```bash
+   npm run import:freshbooks -- --account-email you@example.com --dry-run
+   ```
+   The script prints a FreshBooks sign-in URL. Approve it, then paste the code into the terminal. The login is saved in `.freshbooks-token.json` (git-ignored) and refreshed automatically on later runs.
+5. Run it for real:
+   ```bash
+   npm run import:freshbooks -- --account-email you@example.com
+   ```
+
+It finishes with a summary: imported / updated / skipped / failed per type, plus the invoices whose totals, paid amounts or paid status differ from FreshBooks, and the reason for every skip and failure.
+
+How it decides what to do:
+
+- **Re-running is safe.** Each record stores its FreshBooks id (`freshbooks_id`), so a second run updates the same rows instead of duplicating them. Clients you already created by hand are linked by email or company name, and invoices by number.
+- **Statuses.** Draft stays Draft. Sent, overdue and disputed invoices become Sent, and viewed invoices become Viewed. Paid and Partially Paid come from the imported payments. Overdue is computed from the due date, as everywhere in the app.
+- **Taxes.** A line with two FreshBooks taxes becomes one combined rate (e.g. "GST + PST", 5% + 7% = 12%). Compound taxes therefore come out slightly different and appear in the mismatch list.
+- **Skipped records:** anything deleted in FreshBooks, invoices in another currency than your account, and payments not tied to an imported invoice (e.g. client credits).
+- **Payments that would exceed the balance** (usually because the invoice total differs) are reported as failed rather than forced in.
+- An invoice whose client is missing from FreshBooks' client list gets an archived placeholder client named from the invoice.
+- If imported numbers use your invoice prefix, the next invoice number moves past the highest one.
+
+If you have several FreshBooks businesses, the script lists them; re-run with `--business <id>`.
+
+### Option B: CSV import (in the app)
+
+**Settings → Import data → Import from FreshBooks.** Import the Clients CSV first, then the Invoices CSV (Reports → Invoice Details gives one row per line item; the plain invoice export gives one row per invoice).
+
+- Columns are matched automatically and can be changed; a sample value is shown for each.
+- The preview flags duplicate clients by email or company name, against existing clients and within the file. Duplicates are skipped unless you tick "Import anyway".
+- It also flags invoices whose number already exists (skipped), unreadable dates, currency mismatches, and totals that differ from the file.
+- Invoices are matched to clients by email or name; unknown clients are created.
+- The CSV has no individual payments, so the paid amount becomes one payment per invoice (method "Other", dated on the Date Paid column if present).
+
 ## Feature checklist
 
 - **Auth:** email/password sign-up and login; one business account per user.
@@ -94,4 +139,5 @@ The webhook is idempotent per Checkout Session and never records more than the r
 - **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email with PDF attached; list with status/client/date filters, search, and totals.
 - **Public invoice page:** `/i/:token`, no login, marks Viewed, PDF download, Pay now (Stripe).
 - **Payments:** record/edit/delete with date, amount, method, reference, notes; partial and multiple payments; list with date/client/method filters and total collected.
+- **Import:** FreshBooks API script and in-app CSV import (see above).
 - **Dashboard:** outstanding, overdue, collected this month/year, recent invoices and payments, 12-month bar chart.

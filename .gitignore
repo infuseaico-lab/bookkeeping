@@ -7,3 +7,4 @@ dist
 *.local
 *.tsbuildinfo
 dist-demo
+.freshbooks-token.json

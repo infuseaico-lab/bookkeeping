@@ -8,7 +8,7 @@ import { CURRENCIES, DATE_FORMATS, PAYMENT_TERMS, formatDate, formatMoney } from
 import { useAccount, useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { IS_DEMO } from '../lib/demo';
-import { Button, Card, FormError, Icon, Input, PageHeader, Select, Textarea } from '../components/ui';
+import { Button, ButtonLink, Card, FormError, Icon, Input, PageHeader, Select, Textarea } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,6 +39,12 @@ export default function SettingsPage() {
       <TaxRatesSection />
       <PreferencesSection />
       <OnlinePaymentsSection />
+      <Section title="Import data" description="Bring clients and invoices over from FreshBooks.">
+        <p className="text-sm text-slate-600">Upload the Clients and Invoices CSV files exported from FreshBooks, check the preview, then import. Duplicates are flagged before anything is saved.</p>
+        <ButtonLink to="/import" variant="secondary" className="mt-4">
+          Import from FreshBooks
+        </ButtonLink>
+      </Section>
     </>
   );
 }

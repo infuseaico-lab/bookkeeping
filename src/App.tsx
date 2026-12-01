@@ -14,6 +14,8 @@ import InvoiceDetailPage from './pages/InvoiceDetail';
 import PaymentsPage from './pages/Payments';
 import SettingsPage from './pages/Settings';
 import PublicInvoicePage from './pages/PublicInvoice';
+import ImportPage from './pages/Import';
+import FreshbooksCallbackPage from './pages/FreshbooksCallback';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { session, account, loading } = useAuth();
@@ -48,6 +50,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/i/:token" element={<PublicInvoicePage />} />
+      <Route path="/oauth/freshbooks" element={<FreshbooksCallbackPage />} />
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/signup" element={<GuestOnly><SignupPage /></GuestOnly>} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
@@ -60,6 +63,7 @@ export default function App() {
         <Route path="invoices/:id/edit" element={<InvoiceEditorPage />} />
         <Route path="payments" element={<PaymentsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="import" element={<ImportPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
