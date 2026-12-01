@@ -6,7 +6,7 @@
  */
 import { calcInvoice, depositAmount } from '../../shared/calc';
 import type { Account, Client, Invoice, InvoiceItem, Payment, TaxRate } from '../../shared/types';
-import { seed } from './seed';
+import { seed, type DemoDb } from './seed';
 
 type Row = Record<string, unknown>;
 
@@ -167,6 +167,7 @@ const TABLES: Record<string, () => Row[]> = {
   expenses: () => db.expenses as unknown as Row[],
   expense_imports: () => db.expense_imports as unknown as Row[],
   expense_rules: () => db.expense_rules as unknown as Row[],
+  invoice_emails: () => db.invoice_emails as unknown as Row[],
   invoice_list: invoiceList,
   client_summary: clientSummary,
   payment_list: paymentList,
@@ -308,6 +309,11 @@ function insert(table: string, body: Row, merge = false): Row {
       db.expenses.push(e as never);
       return e as unknown as Row;
     }
+    case 'invoice_emails': {
+      const e = { ...base, account_id, kind: 'invoice', cc_emails: [], subject: '', ...body } as unknown as DemoDb['invoice_emails'][number];
+      db.invoice_emails.push(e);
+      return e as unknown as Row;
+    }
     case 'expense_rules': {
       const match = String(body.match ?? '').trim();
       const existing = db.expense_rules.find((r) => r.match === match);
@@ -374,6 +380,7 @@ function remove(table: string, rows: Row[]) {
   } else if (table === 'invoices') {
     // Items and payments are deleted with the invoice (ON DELETE CASCADE).
     db.invoices = db.invoices.filter((i) => !ids.has(i.id));
+    db.invoice_emails = db.invoice_emails.filter((e) => !ids.has(e.invoice_id));
     db.invoice_items = db.invoice_items.filter((i) => !ids.has(i.invoice_id));
     db.payments = db.payments.filter((p) => !ids.has(p.invoice_id));
   } else if (table === 'payments') {

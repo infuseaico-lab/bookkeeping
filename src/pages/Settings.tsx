@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
 import { centsToInput, parseDecimal, parseMoney } from '../lib/money';
@@ -8,15 +8,18 @@ import { CURRENCIES, DATE_FORMATS, PAYMENT_TERMS, formatDate, formatMoney } from
 import { useAccount, useAuth, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { IS_DEMO } from '../lib/demo';
+import { callFunction } from '../lib/invoiceActions';
+import { getEmailStatus, type EmailStatus } from '../lib/invoiceEmail';
+import { DEFAULT_TEMPLATES, PLACEHOLDERS } from '../../shared/email';
 import { useAppTheme } from '../context/ThemeContext';
 import type { ThemePreference } from '../lib/types';
 import { Button, ButtonLink, Card, FormError, Icon, Input, PageHeader, Select, Textarea, cx } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description: string; children: ReactNode }) {
   return (
-    <div className="grid gap-4 border-b border-slate-200 py-8 first:pt-0 last:border-0 lg:grid-cols-[260px_1fr] lg:gap-8">
+    <div id={id} className="scroll-mt-20 grid gap-4 border-b border-slate-200 py-8 first:pt-0 last:border-0 lg:grid-cols-[260px_1fr] lg:gap-8">
       <div>
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         <p className="mt-1 text-sm text-slate-500">{description}</p>
@@ -28,6 +31,10 @@ function Section({ title, description, children }: { title: string; description:
 
 export default function SettingsPage() {
   const [params] = useSearchParams();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [hash]);
   return (
     <>
       <PageHeader title="Settings" />
@@ -39,6 +46,7 @@ export default function SettingsPage() {
       <BusinessSection />
       <AppearanceSection />
       <InvoiceDefaultsSection />
+      <EmailSection />
       <ItemsSection />
       <TaxRatesSection />
       <PreferencesSection />
@@ -363,6 +371,220 @@ function InvoiceDefaultsSection() {
         <div className="flex justify-end">
           <Button type="submit" loading={saving}>
             Save defaults
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+const MAIL_HOSTS: [string, string, string][] = [
+  ['Gmail / Google Workspace', 'smtp.gmail.com', '465'],
+  ['Outlook / Microsoft 365', 'smtp.office365.com', '587'],
+  ['Zoho Mail', 'smtp.zoho.com', '465'],
+  ['Yahoo Mail', 'smtp.mail.yahoo.com', '465'],
+  ['iCloud Mail', 'smtp.mail.me.com', '587'],
+];
+
+type TemplateKey = 'email_invoice_subject' | 'email_invoice_message' | 'email_reminder_subject' | 'email_reminder_message';
+const TEMPLATE_DEFAULTS: Record<TemplateKey, string> = {
+  email_invoice_subject: DEFAULT_TEMPLATES.invoice_subject,
+  email_invoice_message: DEFAULT_TEMPLATES.invoice_message,
+  email_reminder_subject: DEFAULT_TEMPLATES.reminder_subject,
+  email_reminder_message: DEFAULT_TEMPLATES.reminder_message,
+};
+
+function EmailSection() {
+  const { account, form, setForm, save, saving, error, bind } = useAccountForm([
+    'email_from_name',
+    'email_reply_to',
+    'email_copy_me',
+    'email_invoice_subject',
+    'email_invoice_message',
+    'email_reminder_subject',
+    'email_reminder_message',
+  ]);
+  const { toast } = useUI();
+  const [status, setStatus] = useState<EmailStatus | 'error' | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [tab, setTab] = useState<'invoice' | 'reminder'>('invoice');
+
+  useEffect(() => {
+    getEmailStatus()
+      .then(setStatus)
+      .catch(() => setStatus('error'));
+  }, []);
+
+  // Blank wording means "use the built-in text"; show that text so it can be edited.
+  const tpl = (k: TemplateKey) => ({
+    value: form[k] || TEMPLATE_DEFAULTS[k],
+    onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value })),
+  });
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (form.email_reply_to.trim() && !EMAIL_RE.test(form.email_reply_to.trim())) errs.reply = 'Enter a valid email address, or leave it blank.';
+    if (form.email_from_name.length > 80) errs.name = 'Keep the name to 80 characters or fewer.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    const patch = { ...form, email_from_name: form.email_from_name.trim(), email_reply_to: form.email_reply_to.trim() };
+    // Store blank when the wording matches the built-in text, so improvements to it reach this account.
+    (Object.keys(TEMPLATE_DEFAULTS) as TemplateKey[]).forEach((k) => {
+      if (!patch[k].trim() || patch[k].trim() === TEMPLATE_DEFAULTS[k]) patch[k] = '';
+    });
+    await save(patch);
+  };
+
+  const sendTest = async () => {
+    setTesting(true);
+    try {
+      const r = await callFunction<{ to: string }>('email-settings', { action: 'test' });
+      toast(IS_DEMO ? 'Demo: no email was sent. In the real app a test arrives in your inbox.' : `Test email sent to ${r.to}. Check your inbox.`, IS_DEMO ? 'info' : 'success');
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const configured = status && status !== 'error' && status.configured;
+  const resetTemplates = () =>
+    setForm((f) =>
+      tab === 'invoice' ? { ...f, email_invoice_subject: '', email_invoice_message: '' } : { ...f, email_reminder_subject: '', email_reminder_message: '' },
+    );
+
+  return (
+    <Section id="email" title="Email" description="Invoices and payment reminders are emailed from your own mailbox, with a link to view and pay and the PDF attached.">
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <FormError message={error} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm">
+          <span className="flex items-center gap-2">
+            <span className={cx('h-2.5 w-2.5 flex-none rounded-full', configured ? 'bg-emerald-500' : status === null ? 'bg-slate-300' : 'bg-amber-500')} />
+            {status === null
+              ? 'Checking email…'
+              : status === 'error'
+                ? 'Could not reach the server functions (run with `netlify dev` or deploy).'
+                : status.provider === 'demo'
+                  ? 'Simulated in the demo: emails are logged on the invoice, nothing is sent.'
+                  : status.configured
+                    ? `Sending from ${status.from_address} (${status.provider === 'smtp' ? 'your mailbox' : 'Resend'})`
+                    : 'Not set up yet: connect your mailbox below.'}
+          </span>
+          <Button size="sm" variant="secondary" onClick={sendTest} loading={testing} disabled={!configured}>
+            <Icon name="mail" className="h-4 w-4" /> Send test email
+          </Button>
+        </div>
+
+        <details className="rounded-lg border border-slate-200 text-sm" open={status !== null && status !== 'error' && !status.configured}>
+          <summary className="cursor-pointer select-none px-4 py-3 font-medium text-slate-900">How to connect your mailbox</summary>
+          <div className="space-y-3 border-t border-slate-200 px-4 py-4 text-slate-600">
+            <ol className="list-decimal space-y-2 pl-5">
+              <li>
+                Create an <strong>app password</strong> for your email account (your normal password won’t work). In Gmail: turn on 2-Step Verification, then go to Google Account → Security → App
+                passwords.
+              </li>
+              <li>
+                In Netlify, open your site → Site configuration → Environment variables and add <code className="font-mono text-xs">SMTP_HOST</code>,{' '}
+                <code className="font-mono text-xs">SMTP_PORT</code>, <code className="font-mono text-xs">SMTP_USER</code> (your email address) and{' '}
+                <code className="font-mono text-xs">SMTP_PASS</code> (the app password).
+              </li>
+              <li>Redeploy the site, then come back here and press “Send test email”.</li>
+            </ol>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="py-1 pr-4 font-medium">Provider</th>
+                    <th className="py-1 pr-4 font-medium">SMTP_HOST</th>
+                    <th className="py-1 font-medium">SMTP_PORT</th>
+                  </tr>
+                </thead>
+                <tbody className="font-mono text-slate-700">
+                  {MAIL_HOSTS.map(([name, host, port]) => (
+                    <tr key={host} className="border-t border-slate-100">
+                      <td className="py-1.5 pr-4 font-sans">{name}</td>
+                      <td className="py-1.5 pr-4">{host}</td>
+                      <td className="py-1.5">{port}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-slate-500">
+              Sending a lot? A sending service such as Resend works too: set <code className="font-mono">RESEND_API_KEY</code> and <code className="font-mono">EMAIL_FROM</code> instead.
+            </p>
+          </div>
+        </details>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input label="Sender name" {...bind('email_from_name')} error={errors.name} placeholder={account.business_name || 'Your business name'} hint="What clients see in their inbox." />
+          <Input
+            label="Replies go to"
+            type="email"
+            {...bind('email_reply_to')}
+            error={errors.reply}
+            placeholder={account.email || 'you@yourbusiness.com'}
+            hint="Leave blank to use your business email."
+          />
+        </div>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            checked={form.email_copy_me}
+            onChange={(e) => setForm((f) => ({ ...f, email_copy_me: e.target.checked }))}
+          />
+          <span>
+            <span className="font-medium text-slate-900">Send me a copy of every email</span>
+            <span className="block text-slate-500">{account.email ? `A hidden copy (BCC) goes to ${account.email}.` : 'Add your business email above to use this.'}</span>
+          </span>
+        </label>
+
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 text-sm">
+              {(['invoice', 'reminder'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTab(t)}
+                  className={cx('rounded-md px-3 py-1.5 font-medium', tab === t ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:text-ink-900')}
+                >
+                  {t === 'invoice' ? 'Invoice email' : 'Reminder email'}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={resetTemplates} className="text-xs font-medium text-slate-500 hover:text-slate-800">
+              Reset to default
+            </button>
+          </div>
+          {tab === 'invoice' ? (
+            <div key="invoice" className="space-y-4">
+              <Input label="Subject" {...tpl('email_invoice_subject')} />
+              <Textarea label="Message" rows={7} {...tpl('email_invoice_message')} />
+            </div>
+          ) : (
+            <div key="reminder" className="space-y-4">
+              <Input label="Subject" {...tpl('email_reminder_subject')} />
+              <Textarea label="Message" rows={7} {...tpl('email_reminder_message')} />
+            </div>
+          )}
+          <p className="mt-2 text-xs leading-6 text-slate-500">
+            Fill-ins:{' '}
+            {PLACEHOLDERS.map((p) => (
+              <code key={p} className="mr-1 rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] text-slate-700">{`{${p}}`}</code>
+            ))}
+            — you can still edit each email before it’s sent.
+          </p>
+        </div>
+
+        <div className="flex justify-end">
+          <Button type="submit" loading={saving}>
+            Save email settings
           </Button>
         </div>
       </form>

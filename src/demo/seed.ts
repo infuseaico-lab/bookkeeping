@@ -1,6 +1,6 @@
 /** Sample data for the demo build: a small design studio with a year of history, dated relative to today. */
 import { calcInvoice } from '../../shared/calc';
-import type { Account, Client, Expense, ExpenseImport, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, SavedItem, TaxRate } from '../../shared/types';
+import type { Account, Client, Expense, ExpenseImport, Invoice, InvoiceEmail, InvoiceItem, Payment, PaymentMethod, PaymentTerms, SavedItem, TaxRate } from '../../shared/types';
 import { assignFingerprints } from '../../shared/expenses/statement';
 import { categorize, merchantName } from '../../shared/expenses/categorize';
 
@@ -16,6 +16,7 @@ export interface DemoDb {
   expenses: (Expense & { account_id: string; updated_at: string })[];
   expense_imports: (ExpenseImport & { account_id: string })[];
   expense_rules: { id: string; account_id: string; match: string; category: string; created_at: string }[];
+  invoice_emails: (InvoiceEmail & { account_id: string })[];
 }
 
 // Made-up statement lines for the sample studio (merchants are fictional).
@@ -140,6 +141,13 @@ export function seed(ownerId: string): DemoDb {
     default_terms: 'Payment due within the terms above. Bank transfer details on request.',
     stripe_enabled: true,
     theme: 'dark',
+    email_from_name: '',
+    email_reply_to: '',
+    email_copy_me: true,
+    email_invoice_subject: '',
+    email_invoice_message: '',
+    email_reminder_subject: '',
+    email_reminder_message: '',
   };
 
   const tax = { id: id('t0000000'), account_id: accountId, name: 'Denver sales tax', rate: 8.81, number: '' };
@@ -314,6 +322,17 @@ export function seed(ownerId: string): DemoDb {
     tax2_rate_id: null,
   }));
   const sample = sampleExpenses(accountId, now, id);
+  // Email history: each sent invoice was emailed to its client; unpaid overdue ones got a reminder.
+  const invoiceEmails: DemoDb['invoice_emails'] = [];
+  for (const inv of invoices) {
+    if (!inv.sent_at) continue;
+    const c = clients.find((x) => x.id === inv.client_id)!;
+    if (!c.email) continue;
+    invoiceEmails.push({ id: id('e0000000'), account_id: accountId, invoice_id: inv.id, kind: 'invoice', to_emails: [c.email], cc_emails: [], subject: `Invoice ${inv.invoice_number} from ${account.business_name}`, created_at: inv.sent_at });
+    const paid = payments.filter((p) => p.invoice_id === inv.id).reduce((n, p) => n + p.amount_cents, 0);
+    if (!inv.voided_at && paid === 0 && inv.due_date < addDays(todayIso, -14))
+      invoiceEmails.push({ id: id('e0000000'), account_id: accountId, invoice_id: inv.id, kind: 'reminder', to_emails: [c.email], cc_emails: [], subject: `Reminder: invoice ${inv.invoice_number} from ${account.business_name}`, created_at: `${addDays(inv.due_date, 7)}T16:00:00.000Z` });
+  }
   return {
     accounts: [account],
     clients,
@@ -325,5 +344,6 @@ export function seed(ownerId: string): DemoDb {
     expenses: sample.expenses,
     expense_imports: sample.imports,
     expense_rules: [],
+    invoice_emails: invoiceEmails,
   };
 }

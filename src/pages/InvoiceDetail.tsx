@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
-import type { InvoiceDocumentData, InvoiceListRow, Payment } from '../lib/types';
+import type { InvoiceDocumentData, InvoiceEmail, InvoiceListRow, Payment } from '../lib/types';
+import { canRemind, type EmailKind } from '../lib/invoiceEmail';
 import { copyToClipboard, downloadInvoicePdf, publicInvoiceUrl } from '../lib/invoiceActions';
 import { methodLabel } from '../../shared/format';
 import { toISODate } from '../lib/dates';
@@ -27,7 +28,8 @@ export default function InvoiceDetailPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [paymentModal, setPaymentModal] = useState<{ open: boolean; payment: Payment | null }>({ open: false, payment: null });
-  const [sendOpen, setSendOpen] = useState(false);
+  const [emails, setEmails] = useState<InvoiceEmail[]>([]);
+  const [sendKind, setSendKind] = useState<EmailKind | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -36,12 +38,14 @@ export default function InvoiceDetailPage() {
     const row = data as InvoiceListRow | null;
     setInv(row);
     if (row) {
-      const [d, p] = await Promise.all([
+      const [d, p, e] = await Promise.all([
         supabase.rpc('get_public_invoice', { p_token: row.public_token }),
         supabase.from('payments').select('*').eq('invoice_id', row.id).order('payment_date', { ascending: false }),
+        supabase.from('invoice_emails').select('*').eq('invoice_id', row.id).order('created_at', { ascending: false }),
       ]);
       setDoc((d.data as InvoiceDocumentData) ?? null);
       setPayments((p.data as Payment[]) ?? []);
+      setEmails((e.data as InvoiceEmail[]) ?? []);
     }
     setLoading(false);
   }, [id, toast]);
@@ -53,7 +57,7 @@ export default function InvoiceDetailPage() {
   // "Save & send" from the editor lands here with ?send=1
   useEffect(() => {
     if (inv && params.get('send') === '1') {
-      setSendOpen(true);
+      setSendKind('invoice');
       params.delete('send');
       setParams(params, { replace: true });
     }
@@ -65,6 +69,7 @@ export default function InvoiceDetailPage() {
   const isVoid = inv.status === 'void';
   const isDraft = inv.status === 'draft';
   const canPay = !isVoid && Number(inv.balance_cents) > 0;
+  const remind = canRemind(inv);
 
   const markSent = async (silent = false) => {
     const { error } = await supabase.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', inv.id);
@@ -173,6 +178,7 @@ export default function InvoiceDetailPage() {
               label="More"
               items={[
                 { label: 'Mark as sent', icon: 'check', onClick: () => void markSent(), hidden: !isDraft },
+                { label: 'Resend invoice', icon: 'send', onClick: () => setSendKind('invoice'), hidden: isDraft || isVoid || !remind },
                 { label: 'Download PDF', icon: 'download', onClick: downloadPdf, disabled: busy === 'pdf' },
                 { label: 'Copy public link', icon: 'link', onClick: copyLink, hidden: isVoid },
                 {
@@ -191,10 +197,16 @@ export default function InvoiceDetailPage() {
                 <Icon name="payments" className="h-4 w-4" /> Record payment
               </Button>
             )}
-            {!isVoid && (
-              <Button onClick={() => setSendOpen(true)}>
-                <Icon name="send" className="h-4 w-4" /> {isDraft ? 'Send invoice' : 'Resend'}
+            {remind ? (
+              <Button onClick={() => setSendKind('reminder')}>
+                <Icon name="bell" className="h-4 w-4" /> Send reminder
               </Button>
+            ) : (
+              !isVoid && (
+                <Button onClick={() => setSendKind('invoice')}>
+                  <Icon name="send" className="h-4 w-4" /> {isDraft ? 'Send invoice' : 'Resend'}
+                </Button>
+              )
             )}
           </>
         }
@@ -249,6 +261,31 @@ export default function InvoiceDetailPage() {
               </ul>
             )}
           </Card>
+          <Card>
+            <CardHeader title="Emails" />
+            {emails.length === 0 ? (
+              <p className="px-5 py-6 text-center text-sm text-slate-500">{isDraft ? 'Not emailed yet.' : 'No emails sent from SuiteBooks.'}</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {emails.map((e) => (
+                  <li key={e.id} className="flex gap-3 px-5 py-3">
+                    <span className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full ${e.kind === 'reminder' ? 'bg-amber-50 text-amber-600' : 'bg-brand-50 text-brand-600'}`}>
+                      <Icon name={e.kind === 'reminder' ? 'bell' : 'send'} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 text-sm">
+                      <span className="block font-medium text-slate-900">
+                        {e.kind === 'reminder' ? 'Reminder sent' : 'Invoice sent'} <span className="font-normal text-slate-500">· {fmt.date(toISODate(new Date(e.created_at)))}</span>
+                      </span>
+                      <span className="block truncate text-xs text-slate-500" title={[...e.to_emails, ...e.cc_emails].join(', ')}>
+                        To {e.to_emails.join(', ')}
+                        {e.cc_emails.length > 0 && ` · CC ${e.cc_emails.join(', ')}`}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
       </div>
 
@@ -263,11 +300,12 @@ export default function InvoiceDetailPage() {
         }}
       />
       <SendInvoiceModal
-        open={sendOpen}
+        open={sendKind !== null}
+        kind={sendKind ?? 'invoice'}
         invoice={inv}
-        onClose={() => setSendOpen(false)}
+        onClose={() => setSendKind(null)}
         onSent={() => {
-          setSendOpen(false);
+          setSendKind(null);
           void load();
         }}
       />

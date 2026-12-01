@@ -33,6 +33,27 @@ export interface Account extends Address {
   default_terms: string;
   stripe_enabled: boolean;
   theme: ThemePreference;
+  /** Sender display name on emails; blank uses the business name */
+  email_from_name: string;
+  /** Where client replies go; blank uses the business email */
+  email_reply_to: string;
+  /** BCC the business email on every invoice email */
+  email_copy_me: boolean;
+  /** Default email wording; blank uses the built-in text */
+  email_invoice_subject: string;
+  email_invoice_message: string;
+  email_reminder_subject: string;
+  email_reminder_message: string;
+}
+
+export interface InvoiceEmail {
+  id: string;
+  invoice_id: string;
+  kind: 'invoice' | 'reminder';
+  to_emails: string[];
+  cc_emails: string[];
+  subject: string;
+  created_at: string;
 }
 
 export interface TaxRate {

@@ -1,53 +1,75 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import type { InvoiceListRow } from '../lib/types';
-import { callFunction, publicInvoiceUrl } from '../lib/invoiceActions';
+import { publicInvoiceUrl } from '../lib/invoiceActions';
+import { defaultEmail, getEmailStatus, sendInvoiceEmail, type EmailKind, type EmailStatus } from '../lib/invoiceEmail';
+import { parseEmailList } from '../../shared/email';
 import { useAccount, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { IS_DEMO } from '../lib/demo';
-import { Button, FormError, Input, Modal, Textarea } from './ui';
+import { Button, FormError, Icon, Input, Modal, Textarea } from './ui';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export default function SendInvoiceModal({ open, invoice, onClose, onSent }: { open: boolean; invoice: InvoiceListRow; onClose: () => void; onSent: () => void }) {
+export default function SendInvoiceModal({
+  open,
+  invoice,
+  kind = 'invoice',
+  onClose,
+  onSent,
+}: {
+  open: boolean;
+  invoice: InvoiceListRow;
+  kind?: EmailKind;
+  onClose: () => void;
+  onSent: () => void;
+}) {
   const account = useAccount();
   const fmt = useFormat();
   const { toast } = useUI();
   const [to, setTo] = useState('');
+  const [cc, setCc] = useState('');
+  const [showCc, setShowCc] = useState(false);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [attachPdf, setAttachPdf] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState<EmailStatus | 'error' | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const biz = account.business_name || 'us';
-    const depositLeft = Math.max(0, Number(invoice.deposit_cents ?? 0) - Number(invoice.amount_paid_cents));
+    const d = defaultEmail(kind, invoice, account, fmt);
     setTo(invoice.client_email ?? '');
-    setSubject(`Invoice ${invoice.invoice_number} from ${biz}`);
-    setMessage(
-      `Hi ${invoice.client_contact || invoice.client_name},\n\nHere is invoice ${invoice.invoice_number} for ${fmt.money(invoice.balance_cents)}, due ${fmt.date(invoice.due_date)}.${
-        depositLeft > 0 ? ` A deposit of ${fmt.money(depositLeft)} is due now.` : ''
-      } You can view and download it using the link below; a PDF copy is attached.\n\nThank you for your business!\n${account.business_name}`,
-    );
+    setCc('');
+    setShowCc(false);
+    setSubject(d.subject);
+    setMessage(d.message);
+    setAttachPdf(true);
     setErrors({});
     setFormError(null);
-  }, [open, invoice, account.business_name, fmt]);
+    getEmailStatus()
+      .then(setStatus)
+      .catch(() => setStatus('error'));
+  }, [open, kind, invoice, account, fmt]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const recipients = to.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+    const toList = parseEmailList(to);
+    const ccList = parseEmailList(cc);
     const errs: Record<string, string> = {};
-    if (!recipients.length) errs.to = 'Enter the client’s email address.';
-    else if (recipients.some((r) => !EMAIL_RE.test(r))) errs.to = 'One or more email addresses are invalid.';
+    if (toList.invalid.length) errs.to = `Not a valid email address: ${toList.invalid.join(', ')}`;
+    else if (!toList.emails.length) errs.to = 'Enter the client’s email address.';
+    if (ccList.invalid.length) errs.cc = `Not a valid email address: ${ccList.invalid.join(', ')}`;
+    if (toList.emails.length + ccList.emails.length > 10) errs.to = 'Send to 10 addresses or fewer.';
     if (!subject.trim()) errs.subject = 'Enter a subject.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSending(true);
     setFormError(null);
     try {
-      await callFunction('send-invoice', { invoice_id: invoice.id, to: recipients, subject: subject.trim(), message });
-      toast(IS_DEMO ? 'Demo: no email was sent. The invoice is now marked as sent.' : `Invoice sent to ${recipients.join(', ')}`, IS_DEMO ? 'info' : 'success');
+      await sendInvoiceEmail({ invoice_id: invoice.id, kind, to: toList.emails, cc: ccList.emails, subject: subject.trim(), message, attach_pdf: attachPdf });
+      const what = kind === 'reminder' ? 'Reminder' : 'Invoice';
+      toast(IS_DEMO ? `Demo: ${what.toLowerCase()} email logged, nothing was actually sent.` : `${what} sent to ${toList.emails.join(', ')}`, IS_DEMO ? 'info' : 'success');
       onSent();
     } catch (err) {
       setFormError((err as Error).message);
@@ -56,22 +78,58 @@ export default function SendInvoiceModal({ open, invoice, onClose, onSent }: { o
     }
   };
 
+  const notConfigured = status && status !== 'error' && !status.configured;
+  const copyTo = account.email_copy_me && account.email ? account.email : null;
+
   return (
-    <Modal open={open} onClose={onClose} title={`Send ${invoice.invoice_number}`}>
+    <Modal open={open} onClose={onClose} title={kind === 'reminder' ? `Send a reminder for ${invoice.invoice_number}` : `Email ${invoice.invoice_number}`} size="lg">
       <form onSubmit={submit} noValidate className="space-y-4">
+        {notConfigured && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="font-medium">Email isn’t set up yet</p>
+            <p className="mt-0.5">
+              Connect your mailbox (Gmail, Outlook, Zoho…) first.{' '}
+              <Link to="/settings#email" className="font-medium underline underline-offset-2" onClick={onClose}>
+                See Settings → Email
+              </Link>
+            </p>
+          </div>
+        )}
         <FormError message={formError} />
-        <Input label="To" required value={to} onChange={(e) => setTo(e.target.value)} error={errors.to} hint="Separate multiple addresses with commas." />
+        <div>
+          <Input label="To" required value={to} onChange={(e) => setTo(e.target.value)} error={errors.to} hint={showCc ? undefined : 'Separate several addresses with commas.'} />
+          {!showCc && (
+            <button type="button" onClick={() => setShowCc(true)} className="mt-1 text-xs font-medium text-brand-600 hover:underline">
+              + Add CC
+            </button>
+          )}
+        </div>
+        {showCc && <Input label="CC" value={cc} onChange={(e) => setCc(e.target.value)} error={errors.cc} placeholder="accounts@client.com" autoFocus />}
         <Input label="Subject" required value={subject} onChange={(e) => setSubject(e.target.value)} error={errors.subject} />
-        <Textarea label="Message" rows={7} value={message} onChange={(e) => setMessage(e.target.value)} />
-        <p className="text-xs text-slate-500">
-          The email includes a link to <span className="break-all font-mono">{publicInvoiceUrl(invoice.public_token)}</span> and the invoice PDF.
-        </p>
+        <Textarea label="Message" rows={8} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <div className="space-y-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">
+          <label className="flex items-center gap-2.5">
+            <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" checked={attachPdf} onChange={(e) => setAttachPdf(e.target.checked)} />
+            Attach the invoice as a PDF
+          </label>
+          <p className="flex items-start gap-2.5">
+            <Icon name="link" className="mt-0.5 h-4 w-4 flex-none text-slate-400" />
+            <span>
+              Includes a “View invoice{account.stripe_enabled ? ' & pay' : ''}” button linking to <span className="break-all font-mono text-xs">{publicInvoiceUrl(invoice.public_token)}</span>
+            </span>
+          </p>
+          {copyTo && (
+            <p className="flex items-center gap-2.5">
+              <Icon name="mail" className="h-4 w-4 flex-none text-slate-400" /> A copy goes to {copyTo}
+            </p>
+          )}
+        </div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" loading={sending}>
-            Send invoice
+            <Icon name={kind === 'reminder' ? 'bell' : 'send'} className="h-4 w-4" /> {kind === 'reminder' ? 'Send reminder' : 'Send invoice'}
           </Button>
         </div>
       </form>

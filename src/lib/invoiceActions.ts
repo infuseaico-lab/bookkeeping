@@ -67,8 +67,17 @@ export async function callFunction<T>(name: string, body: unknown, withAuth = tr
 /** Demo build: simulate the server functions without sending anything. */
 async function demoFunction<T>(name: string, body: unknown): Promise<T> {
   if (name === 'send-invoice') {
-    const { invoice_id } = body as { invoice_id: string };
-    await supabase.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', invoice_id).is('sent_at', null);
+    // Nothing leaves the browser: log the email and mark the invoice sent, as the server would.
+    const { invoice_id, kind, to, cc, subject } = body as { invoice_id: string; kind: 'invoice' | 'reminder'; to: string[]; cc?: string[]; subject: string };
+    await new Promise((r) => setTimeout(r, 400));
+    await supabase.from('invoice_emails').insert({ invoice_id, kind, to_emails: to, cc_emails: cc ?? [], subject });
+    if (kind !== 'reminder') await supabase.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', invoice_id).is('sent_at', null);
+    return { ok: true } as T;
+  }
+  if (name === 'email-settings') {
+    const { action } = body as { action: string };
+    if (action === 'status') return { configured: true, provider: 'demo', from_address: 'hello@brightline.example' } as T;
+    await new Promise((r) => setTimeout(r, 400));
     return { ok: true } as T;
   }
   if (name === 'create-checkout') {

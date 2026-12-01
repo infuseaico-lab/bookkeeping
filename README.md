@@ -30,7 +30,7 @@ Key rules enforced **in the database** so they hold no matter which client write
 
 ### 1. Supabase
 
-1. Create a project at [supabase.com](https://supabase.com).
+2. Apply the migrations in `supabase/migrations/`, oldest first: either paste each file into the SQL editor and run it, or with the Supabase CLI:
 2. Apply the migration — either paste `supabase/migrations/20261201000000_init.sql` into the SQL editor and run it, or with the Supabase CLI:
    ```bash
    supabase link --project-ref YOUR-PROJECT-REF
@@ -51,7 +51,8 @@ Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | functions | Optional; fall back to the `VITE_` values. |
 | `SUPABASE_SERVICE_ROLE_KEY` | functions | **Secret.** Used only by Stripe checkout/webhook. |
 | `APP_URL` | functions | Public site URL for email links and Stripe redirects. Defaults to Netlify's `URL`. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | `send-invoice` | Transactional email via [Resend](https://resend.com). The `EMAIL_FROM` domain must be verified in Resend. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email functions | Send invoices from your own mailbox. See [Email](#email-invoices-and-reminders). `SMTP_FROM` is optional (defaults to `SMTP_USER`). |
+| `RESEND_API_KEY`, `EMAIL_FROM` | email functions | Alternative to SMTP: [Resend](https://resend.com). The `EMAIL_FROM` domain must be verified in Resend. Used only when SMTP isn't set. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe functions | Optional. Start with test keys (`sk_test_…`). |
 
 ### 3. Run locally
@@ -86,6 +87,30 @@ The webhook is idempotent per Checkout Session and never records more than the r
 
 **Scope note:** payments go to the single Stripe account whose keys are configured for the deployment. That suits a deployment for one business. If several unrelated businesses will share one deployment, each needs its own Stripe account through Stripe Connect, which isn't built here.
 
+## Email (invoices and reminders)
+
+Invoices are emailed with a **View invoice & pay** button and the PDF attached. Send one from the invoice page (*Send invoice*, then *Send reminder* while money is owed), or select several on the Invoices list and press *Email*: drafts go out as invoices, unpaid invoices get a reminder. Every email is logged on the invoice under *Emails*.
+
+**Connect your mailbox** so clients get the email from your own address:
+
+1. Create an *app password* for the account (normal passwords are refused). Gmail: turn on 2-Step Verification, then Google Account → Security → App passwords.
+2. Set these in Netlify (*Site configuration → Environment variables*) and redeploy:
+
+   | Provider | `SMTP_HOST` | `SMTP_PORT` |
+   | --- | --- | --- |
+   | Gmail / Google Workspace | `smtp.gmail.com` | `465` |
+   | Outlook / Microsoft 365 | `smtp.office365.com` | `587` |
+   | Zoho Mail | `smtp.zoho.com` | `465` |
+   | Yahoo Mail | `smtp.mail.yahoo.com` | `465` |
+   | iCloud Mail | `smtp.mail.me.com` | `587` |
+
+   plus `SMTP_USER` (your email address) and `SMTP_PASS` (the app password).
+3. In the app, open **Settings → Email** and press *Send test email*.
+
+Settings → Email also sets the sender name, where replies go, *Send me a copy* (BCC to your business email), and the default subject and message for invoices and reminders, with fill-ins such as `{contact_name}`, `{amount_due}` and `{due_date}`. Each email can still be edited before it's sent, with CC and an option to leave the PDF off.
+
+Gmail allows roughly 500 emails a day from a personal account. For more, use Resend (`RESEND_API_KEY` + `EMAIL_FROM`) instead.
+
 ## Importing from FreshBooks
 
 There are two ways in. Both keep FreshBooks invoice numbers, dates and statuses, link payments to their invoices, and recalculate balances.
@@ -94,7 +119,7 @@ There are two ways in. Both keep FreshBooks invoice numbers, dates and statuses,
 
 A one-time script pulls **all clients, invoices with every line item, and every payment** from the FreshBooks API and writes them into your SuiteBooks account.
 
-1. Apply both migrations in `supabase/migrations/` (the second adds the `freshbooks_id` columns).
+1. Apply all the migrations in `supabase/migrations/` (one of them adds the `freshbooks_id` columns).
 2. Create an app in the FreshBooks developer portal (<https://my.freshbooks.com/#/developer>). Give it read access to your profile, clients, invoices and payments. Add a redirect URI. FreshBooks requires HTTPS, so use your deployed site's helper page, `https://YOUR-SITE.netlify.app/oauth/freshbooks`. It just displays the code for you to paste.
 3. Fill in `.env`: `FRESHBOOKS_CLIENT_ID`, `FRESHBOOKS_CLIENT_SECRET`, `FRESHBOOKS_REDIRECT_URI`, plus `SUPABASE_URL` (or `VITE_SUPABASE_URL`) and `SUPABASE_SERVICE_ROLE_KEY`.
 4. Sign up in SuiteBooks first, then do a dry run (reads everything, writes nothing):
@@ -142,7 +167,7 @@ Columns are matched automatically and can be changed; a sample value is shown fo
 - **Auth:** email/password sign-up and login; one business account per user.
 - **Settings:** business profile with logo upload, invoice number prefix and next number, default terms/notes, saved tax rates, currency and date format, Stripe toggle.
 - **Clients:** search, sort, active/archived filter, totals per client (invoiced/paid/outstanding), detail page with invoices, payments and balance, create/edit/archive/delete (delete blocked when invoices exist).
-- **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email with PDF attached; list with status/client/date filters, search, and totals.
+- **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email (from your own mailbox, with CC and the PDF attached), payment reminders, email history per invoice, bulk email from the list; list with status/client/date filters, search, and totals.
 - **Public invoice page:** `/i/:token`, no login, marks Viewed, PDF download, Pay now (Stripe).
 - **Items:** each line has an item name and an optional description (like FreshBooks). The item field offers your saved items with their prices; picking one fills in the name, price and tax. Items used on invoices (including imported ones) are saved automatically and can be edited in Settings → Items. Drag the ≡ handle (or use the arrow keys on it) to reorder lines.
 - **Taxes:** "Add taxes" under each line's rate opens a popover (like FreshBooks) to tick up to two taxes, edit a saved tax's rate, name or tax number, or add a new one. Each tax is calculated separately, and the totals list each tax with its number (e.g. a GST/VAT registration). The business Tax ID in Settings is for your records and isn't printed on invoices.

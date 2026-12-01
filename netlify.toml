@@ -5,6 +5,8 @@
 
 [functions]
   node_bundler = "esbuild"
+  # nodemailer is CommonJS that requires Node built-ins; load it as a regular module instead of bundling it.
+  external_node_modules = ["nodemailer"]
 
 [dev]
   framework = "vite"
