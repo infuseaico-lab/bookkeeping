@@ -53,7 +53,8 @@ Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables
 | `NETLIFY_DB_URL` / `NETLIFY_DATABASE_URL` / `DATABASE_URL` | build + functions | Set by Netlify DB, or set `DATABASE_URL` yourself. If the build can't see it, the functions apply migrations on first use (`db/migrations` ships with them). |
 | `APP_URL` | functions | Public site URL for links in emails and Stripe redirects. Defaults to Netlify's `URL`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email | Invoices, reminders, and sign-up / reset emails. See [Email](#email-invoices-and-reminders). Required before anyone can sign up. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | email | Alternative to SMTP: [Resend](https://resend.com). Used only when SMTP isn't set. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | email | [Resend](https://resend.com), built for app email. When set, it's used instead of SMTP (receiving mail, e.g. via ImprovMX, is unaffected). |
+| `EMAIL_PROVIDER` | email | Optional: `smtp` or `resend` to force one when both are configured. |
 | `SIGNUPS` | `/api` | `off` hides sign-up and refuses new accounts. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe functions | Optional. Start with test keys (`sk_test_…`). |
 | `SERVICE_API_KEY` | `/api` | Optional, ≥ 32 random characters. Only for the FreshBooks API import script. |

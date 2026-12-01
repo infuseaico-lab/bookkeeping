@@ -578,7 +578,7 @@ function EmailSection() {
             {...bind('email_reply_to')}
             error={errors.reply}
             placeholder={account.email || 'you@yourbusiness.com'}
-            hint="Leave blank to use your business email."
+            hint="Leave blank to use your business email. Use an address on your own domain (like billing@yourdomain.com): a Gmail or Yahoo reply-to address makes emails look like spam."
           />
         </div>
         <label className="flex items-start gap-3 text-sm">

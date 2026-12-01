@@ -30,6 +30,7 @@ const cleanList = (v: unknown) => (Array.isArray(v) ? v : []).map((s) => String(
  * configured mailbox, logs it, and marks the invoice as sent on its first send.
  */
 export default handler(async (req) => {
+  const started = Date.now();
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
   const caller = await requireCaller(req);
 
@@ -68,8 +69,31 @@ export default handler(async (req) => {
   const replyTo = EMAIL_RE.test(acct.email_reply_to ?? '') ? acct.email_reply_to : businessEmail;
   const bcc = acct.email_copy_me && businessEmail && !to.includes(businessEmail) && !cc.includes(businessEmail) ? [businessEmail] : [];
 
-  const view: InvoiceEmailView = { kind, businessName: biz.business_name, logoUrl: biz.logo_url, invoiceNumber: doc.invoice.invoice_number, message, amountLabel, amount, due, link, canPay: !!biz.stripe_enabled };
+  const c = doc.client;
+  const view: InvoiceEmailView = {
+    kind,
+    businessName: biz.business_name || acct.business_name,
+    businessLines: [
+      biz.address_line1,
+      biz.address_line2,
+      [biz.city, [biz.state, biz.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+      biz.country,
+      biz.phone,
+      biz.email,
+    ].map((x) => (x ?? '').trim()),
+    invoiceNumber: doc.invoice.invoice_number,
+    clientName: c.company_name || [c.first_name, c.last_name].filter(Boolean).join(' ') || '—',
+    message,
+    amountLabel,
+    amount,
+    due,
+    link,
+    canPay: !!biz.stripe_enabled,
+    pdfAttached: attachPdf,
+  };
   await sendMail({
+    // Finish before Netlify's ~10 s limit, so a slow mail server gives a clear message instead of a 504.
+    timeoutMs: Math.max(2000, 9000 - (Date.now() - started)),
     fromName: acct.email_from_name || acct.business_name || biz.business_name,
     to,
     cc,

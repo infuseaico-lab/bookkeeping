@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import { readOwnLogo } from './storage';
 import type { InvoiceDocumentData } from '../../../shared/types';
 import { formatDate, formatMoney, methodLabel } from '../../../shared/format';
 import { amountDueNow, taxSummary } from '../../../shared/calc';
@@ -65,9 +66,12 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 async function fetchLogo(pdf: PDFDocument, url: string | null): Promise<PDFImage | null> {
   if (!url) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    let bytes = await readOwnLogo(url);
+    if (!bytes) {
+      const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      if (!res.ok) return null;
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
     const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
     const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8;
     if (isPng) return await pdf.embedPng(bytes);

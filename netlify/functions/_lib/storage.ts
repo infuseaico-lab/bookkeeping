@@ -57,6 +57,16 @@ async function del(key: string) {
   await getStore({ name: 'logos', consistency: 'strong' }).delete(key);
 }
 
+/** Read a logo straight from storage when the URL points at this site's logo store (no HTTP round trip). */
+export async function readOwnLogo(url: string): Promise<Uint8Array | null> {
+  const m = /\/api\/storage\/v1\/object\/public\/logos\/([^?#]+)$/.exec(url);
+  if (!m) return null;
+  const key = decodeURIComponent(m[1]);
+  if (!PATH_RE.test(key)) return null;
+  const blob = await get(key).catch(() => null);
+  return blob ? new Uint8Array(blob.data) : null;
+}
+
 async function accountIdOf(caller: Caller): Promise<string> {
   if (caller.role !== 'authenticated') throw new HttpError(401, 'Please sign in.');
   const r = await asCaller(caller, (db) => db.query('select public.current_account_id()::text as id'));

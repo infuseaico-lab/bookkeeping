@@ -166,14 +166,14 @@ function safeRedirect(req: Request, wanted: string | null): string {
 }
 
 function emailHtml(title: string, intro: string, button: string, link: string, outro: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0f172a">
-  <div style="max-width:520px;margin:0 auto;padding:32px 16px"><div style="background:#fff;border-radius:12px;padding:32px;border:1px solid #e2e8f0">
+  return `<!doctype html><html><body style="margin:0;background:#ffffff;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0f172a">
+  <div style="max-width:520px;margin:0 auto;padding:24px 16px"><div>
   <p style="margin:0 0 4px;color:#64748b;font-size:13px">SuiteBooks</p>
   <p style="margin:0 0 16px;font-size:22px;font-weight:600">${esc(title)}</p>
   <p style="font-size:15px;line-height:1.6;margin:0 0 24px">${esc(intro)}</p>
-  <a href="${esc(link)}" style="display:inline-block;background:#1f5ad6;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;font-size:15px">${esc(button)}</a>
+  <a href="${esc(link)}" style="display:inline-block;color:#1f4fc0;border:2px solid #1f4fc0;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:600;font-size:15px">${esc(button)}</a>
   <p style="margin:24px 0 0;font-size:13px;color:#64748b;line-height:1.6">${esc(outro)}</p>
-  <p style="margin:16px 0 0;font-size:12px;color:#94a3b8;word-break:break-all">Or open this link: ${esc(link)}</p>
+  <p style="margin:16px 0 0;font-size:12px;color:#475569;word-break:break-all">If the button doesn’t work, copy this address into your browser: ${esc(link)}</p>
   </div></div></body></html>`;
 }
 

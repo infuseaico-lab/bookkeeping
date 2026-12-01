@@ -1,113 +1,88 @@
-# SuiteBooks: find out why invoice emails aren't arriving, and fix it (for Claude in Chrome)
+# SuiteBooks: get invoice emails delivered (for Claude in Chrome, round 2)
 
-The user sent an invoice from SuiteBooks and it never arrived. Your job: find out where the email is getting stuck, fix it, prove that emails now arrive, and then finish the go-live tests.
+**What we know.** ImprovMX's outbound spam filter refused invoice INV-0001. It scored 7.2 the first time and 5.7 after the reply-to fix; the limit is 5. DNS is fine (MX, SPF, DKIM, DMARC all green), and test emails do arrive.
 
-The setup:
-- **The app** is at **https://suitebooks.online**, hosted on **Netlify** (project `suitebooks`).
-- **Email** goes out through **ImprovMX** SMTP from `billing@suitebooks.online`. Replies forward to `infuseaico@gmail.com`.
-- **DNS** for `suitebooks.online` is in **Namecheap → Advanced DNS**.
-- **No code changes are needed.** Don't edit anything in GitHub.
+**What the developer changed:**
+- The invoice email no longer has a remote logo image; the logo is still in the attached PDF. It now has real text with the invoice details and the business's contact lines, a plain-text version that matches, and readable colours.
+- The app introduces itself to the mail server as `suitebooks.online`.
+- Scored with SpamAssassin, the same kind of filter: the old email scored **7.0** and the new one scores **2.0**. The only points left are for the `.online` domain.
+- A slow mail server now shows a clear message instead of "Request failed (504)".
+- If the mail server refuses a recipient, the app shows an error instead of "sent".
+
+Your job: **Part A**, resend and confirm delivery. Only if ImprovMX still refuses it, do **Part B** (switch sending to Resend). Then **Part C** (finish go-live).
 
 ## Rules
 
 1. Passwords and keys go only into the forms named below. Never repeat them in chat, in a URL, or in your report.
-2. **Ask the user** whenever a site asks for a password or verification code, wants payment or a plan upgrade, or wants you to accept terms. Wait for them.
-3. Change only what this file says. In DNS, touch only the `_dmarc` record, and only if step 5 tells you to.
-4. Write down what you see at each step (no secret values). You'll report it at the end.
+2. **Ask the user** whenever a site asks for a password or verification code, wants payment or a plan upgrade, or wants you to accept terms.
+3. In DNS, only **add** the records Part B lists. Don't edit or delete any existing record (MX, SPF, DKIM, DMARC stay as they are).
+4. Each refused attempt counts against the domain's reputation, so **send at most two invoice emails in Part A**.
 
 ---
 
-## Step 1 · Make sure the latest version is live
+## Part A · Resend with the new email (about 10 min)
 
-1. Netlify → **suitebooks** → **Deploys**.
-2. ✅ The top deploy is **Published**, and its commit message starts with **"Dropdowns never cut off; report refused email recipients"** (or a newer one).
-   - If it's still building, wait for **Published**.
-   - If an older commit is on top, press **Trigger deploy → Deploy project** and wait for **Published**.
+1. Netlify → **suitebooks** → **Deploys**. ✅ The top deploy is **Published**, and its message starts with **"Invoice emails pass spam filters"** (or a newer one). If not, wait for it, or **Trigger deploy → Deploy project**.
+2. Open https://suitebooks.online → **Settings → Email**.
+   - ✅ "Replies go to" is still `billing@suitebooks.online`.
+   - ✅ The status line says "Sending from billing@suitebooks.online (your mailbox)".
+3. **Invoices → INV-0001 → Resend** (or **More → Resend invoice**) → leave the message as it is → **Send invoice**. Write down the exact message the app shows.
+4. Wait 2 minutes. In **ImprovMX → Logs**, find this send and write down its status and spam score.
+5. Check **edygal@gmail.com**. If you can't, ask the user to check: Inbox, Spam and All Mail.
 
-This version shows an error when the mail server refuses an email, and logs every send, so the next steps can see what happens.
+**Results:**
+- **ImprovMX shows it delivered, and it arrived** → skip Part B, go to Part C.
+- **Delivered but in Spam** → ask the user to mark it **Not spam**, then go to Part C. That improves with time.
+- **Refused again by ImprovMX** (score ≥ 5): **don't** resend again. Note the score and the reasons ImprovMX lists, then do **Part B**.
+- **The app showed an error** → copy it exactly, then do Part B.
 
-## Step 2 · Check the email settings in Netlify
+## Part B · Send through Resend instead (about 15 min, only if Part A failed)
 
-Netlify → suitebooks → **Project configuration → Environment variables**. ✅ All of these exist, with exactly these values (the password is hidden, which is fine):
+Resend is an email service built for apps. It has no outbound spam filter like ImprovMX's, and its free plan covers a small business. **ImprovMX stays exactly as it is for receiving mail** (`billing@` still forwards to Gmail); only sending moves. SuiteBooks already supports Resend; it just needs the settings.
 
-| Key | Must be |
-| --- | --- |
-| `APP_URL` | `https://suitebooks.online` |
-| `SMTP_HOST` | `smtp.improvmx.com` |
-| `SMTP_PORT` | `587` |
-| `SMTP_USER` | `billing@suitebooks.online`: the **full address**, not just `billing` |
-| `SMTP_PASS` | present (value hidden) |
+1. **Ask the user** to sign up or sign in at **https://resend.com** (Google or GitHub sign-in is fine).
+2. Resend → **Domains → Add domain** → `suitebooks.online`. For region, pick the default (US East). Resend then shows DNS records to add, usually:
+   - a **TXT** record with host `resend._domainkey` (DKIM);
+   - on the **`send`** subdomain: an **MX** record pointing to `feedback-smtp.…amazonses.com` (priority 10) and a **TXT** record `v=spf1 include:amazonses.com ~all`;
+   - optionally a DMARC record. **Skip that one**: `_dmarc` already exists. Don't change it.
+3. Add those records in **Namecheap → Domain List → Manage `suitebooks.online` → Advanced DNS**:
+   - **TXT records:** under **Host Records → Add new record → TXT Record**. Host is exactly what Resend shows **without** `.suitebooks.online` at the end (e.g. `resend._domainkey`, `send`). Value is exactly what Resend shows. TTL Automatic. ✔ save.
+   - **The MX record on `send`:** in the **Mail Settings** (Custom MX) section, **Add new record**. Host `send`, value as Resend shows, priority `10`. ✔ save. **Don't** touch the existing `@` MX records for ImprovMX.
+   - ✅ The ImprovMX records (`@` MX ×2, SPF TXT, `dkimprovmx1/2._domainkey`, `_dmarc`) are all still there, unchanged.
+4. Back in Resend → the domain → **Verify DNS records**. Wait until all records show **Verified** (usually a few minutes; refresh).
+5. Resend → **API Keys → Create API key**:
+   - Name `SuiteBooks`.
+   - Permission **Sending access**.
+   - Domain `suitebooks.online`.
+   - Create. The key starts with `re_` and is shown once. Keep the page open.
+6. Netlify → suitebooks → **Project configuration → Environment variables → Add a variable**:
 
-- If **`SMTP_USER`** is wrong, edit it to `billing@suitebooks.online`.
-- If **`SMTP_PASS` is missing**, stop and **ask the user** to add it. They copy the password for the `billing` SMTP credential from ImprovMX (reset it from the ⋯ menu if it's hidden), and add it as `SMTP_PASS` with **Contains secret values** ticked.
-- If you changed anything: **Deploys → Trigger deploy → Deploy project**, and wait for **Published**.
+   | Key | Value | Secret? |
+   | --- | --- | --- |
+   | `RESEND_API_KEY` | the `re_…` key from step 5 | **Yes** (tick "Contains secret values") |
+   | `EMAIL_FROM` | `billing@suitebooks.online` | No |
 
-## Step 3 · Check ImprovMX
+   Leave the `SMTP_…` variables in place; SuiteBooks uses Resend automatically when it's set up.
+7. **Deploys → Trigger deploy → Deploy project** and wait for **Published**.
+8. suitebooks.online → **Settings → Email**:
+   - ✅ The status reads "Sending from billing@suitebooks.online (Resend)".
+   - Press **Send test email**. ✅ "Test email sent to …", and it arrives in infuseaico@gmail.com.
+9. **Invoices → INV-0001 → Resend → Send invoice**.
+   - ✅ The app says "Invoice sent to edygal@gmail.com".
+   - ✅ Resend → **Emails** shows it **Delivered**.
+   - ✅ It arrives at edygal@gmail.com. If it's in Spam, ask the user to mark it **Not spam**.
 
-1. **https://app.improvmx.com** → domain **suitebooks.online**.
-2. Write down the status of each DNS check: **MX, SPF, DKIM, DMARC** (green or red).
-3. ✅ The **SMTP Credentials** section lists `billing@suitebooks.online`.
-   - If it says sending/SMTP needs a paid plan, stop and **ask the user** whether to upgrade.
-4. Open **Logs** (in the domain or the account menu). Look for the invoice email the user sent earlier: from `billing@suitebooks.online`, subject "Invoice INV-…". Write down what it says:
-   - **No entry at all** → the email never reached ImprovMX. Go to step 4.
-   - **Delivered / Sent / 250** → it reached Gmail. Check Spam (step 6).
-   - **Bounced / Rejected / Failed** → copy the reason (for example "DMARC policy", "5.7.26", "unauthenticated", "DKIM"). Go to step 5.
+If Resend shows the email as **Bounced** or **Complained**, or the app shows an error, copy the message exactly and stop.
 
-## Step 4 · Send a test email and read the result
+## Part C · Finish going live
 
-1. Open **https://suitebooks.online** and sign in. **Ask the user** to type the password if you don't already have a session.
-2. **Settings → Email**. ✅ A green dot and "Sending from billing@suitebooks.online (your mailbox)".
-   - If it says "Not set up yet", step 2 isn't finished.
-3. Press **Send test email** and write down the exact message that appears:
-   - **"Test email sent to …"** → the mail server accepted it. Check the inbox (step 6) and ImprovMX Logs again (step 3.4).
-   - **"Your mail server refused the login…"** → `SMTP_USER` / `SMTP_PASS` are wrong, or the plan doesn't include SMTP. Ask the user to re-copy (or reset) the ImprovMX SMTP password into `SMTP_PASS`, redeploy, and try again.
-   - **"Your mail server refused to send to …"** → copy the whole message. Usually this is the same DMARC/DKIM problem; go to step 5.
-   - **"Email isn't set up…"** → `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS` missing. Back to step 2.
-   - **Anything else** → copy it exactly.
-4. Netlify → suitebooks → **Logs → Functions** → `email-settings` (and later `send-invoice`). Find the newest entry starting with **"SMTP accepted"**. Note its `accepted`, `rejected` and `response` values; don't copy anything that looks like a password. Also note any red error lines.
+When an invoice has arrived, continue with **Part 6 (tests T1–T14)** and **Part 7 (lock it down)** of `GO-LIVE-CLAUDE-CHROME.md`, skipping T10 (no Stripe) and any test already done. Ask the user for that file if you don't have it.
 
-## Step 5 · If Gmail is refusing the emails (DMARC / DKIM)
+## Report
 
-The domain's DMARC record is `v=DMARC1; p=reject;`. That tells Gmail to **refuse** any email from @suitebooks.online that can't be verified, and the verification (DKIM) only works once ImprovMX shows DKIM as green.
+- Which part worked (A, or B with Resend).
+- The app's messages, the ImprovMX score from Part A, and the Resend status if you did Part B.
+- Every DNS record you added: type, host, and the first 20 characters of the value. Confirm that no existing record was changed.
+- T1–T14 results.
 
-1. If ImprovMX shows **DKIM red/pending**: in **Namecheap → Advanced DNS → Host Records**, check that both DKIM records exist **exactly** as ImprovMX lists them, letter for letter. Compare host (`dkimprovmx1._domainkey`, `dkimprovmx2._domainkey`), type (usually CNAME) and value. Namecheap adds `.suitebooks.online` to the host itself, so the host must **not** already include `suitebooks.online`. Fix any typo.
-2. Relax DMARC while things settle: in Namecheap, edit the **TXT** record with host **`_dmarc`** and change its value to:
-   ```
-   v=DMARC1; p=none;
-   ```
-   Save. Don't touch any other record.
-3. Wait 10 minutes, then in ImprovMX re-check DNS. ✅ MX, SPF and DKIM are green.
-4. Go back to step 4 and send the test email again.
-
-(Later, once emails have arrived reliably for a while, the user may tighten DMARC again to `p=quarantine` or `p=reject`. Mention this in your report; don't do it now.)
-
-## Step 6 · Check the inbox
-
-In Gmail for **infuseaico@gmail.com**:
-1. Search `from:billing@suitebooks.online` and look in **Inbox**, **Spam**, **Promotions/Updates** and **All Mail**.
-2. If it's in **Spam**: open it, press **Report not spam**, then repeat step 4 once.
-3. ✅ The test email "Test email from …" arrived.
-
-## Step 7 · Resend the invoice and confirm it arrives
-
-1. SuiteBooks → **Invoices** → open the invoice the user sent → check the **To** address in the client's details. Which address did the user expect it at? If the client's email is wrong, fix it on the client page first.
-2. Press **Resend** (or **More → Resend invoice**) → **Send invoice**. Write down the message shown.
-3. ✅ The invoice email arrives within a few minutes, with a **View invoice** button and a PDF attached. Check Spam as in step 6.
-4. ✅ ImprovMX Logs show it as delivered.
-5. ✅ The invoice's **Emails** panel lists the send.
-
-## Step 8 · Finish the go-live tests
-
-When step 7 passes, continue with **Part 6 (tests T1–T14)** and **Part 7 (lock it down)** in `GO-LIVE-CLAUDE-CHROME.md`, skipping T10 (Stripe isn't set up). Skip any test already done earlier. If you don't have that file, ask the user for it.
-
-## Step 9 · Report back to the user
-
-A short report:
-- The cause you found: for example "SMTP_USER was 'billing' instead of the full address", "Gmail refused the email because DKIM wasn't verified and DMARC was p=reject", "it was in Spam", or "the email was sent to the wrong address".
-- What you changed (names of settings and records, never secret values).
-- The final status of the ImprovMX DNS checks (MX, SPF, DKIM, DMARC).
-- The exact messages shown in steps 4 and 7, and the `accepted` / `rejected` / `response` from the Netlify function log.
-- T1–T14 results (Pass/Fail), if you got that far.
-- If DMARC was relaxed to `p=none`: a reminder that it can be tightened later.
-
-If nothing here explains it (for example, ImprovMX Logs show "delivered" but nothing is in Gmail, even in Spam and All Mail), stop and report everything you saw. The developer will take it from there.
+If nothing here works, stop and report everything you saw.
