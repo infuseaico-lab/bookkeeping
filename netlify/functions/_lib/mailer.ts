@@ -15,7 +15,8 @@ export interface Mail {
   bcc?: string[];
   replyTo?: string;
   subject: string;
-  html: string;
+  /** Omit to send a plain-text-only email. */
+  html?: string;
   text: string;
   attachments?: { filename: string; content: Uint8Array; contentType: string }[];
   /** Give up after this long (default 9 s), with a clear message. */
@@ -108,7 +109,7 @@ export async function sendMail(mail: Mail): Promise<void> {
         bcc: mail.bcc?.length ? mail.bcc : undefined,
         replyTo: mail.replyTo,
         subject: mail.subject,
-        html: mail.html,
+        html: mail.html || undefined,
         text: mail.text,
         attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })),
       }), timeoutMs);
@@ -116,13 +117,17 @@ export async function sendMail(mail: Mail): Promise<void> {
       // Show how far the conversation with the mail server got (no passwords or message text).
       console.error('SMTP failed', (e as Error).message, '\n' + smtpLog.lines.join('\n'));
       if (e instanceof HttpError) throw e;
-      const msg = (e as Error).message ?? '';
-      throw new HttpError(
-        502,
-        /auth|535|534|login/i.test(msg)
-          ? 'Your mail server refused the login. Check SMTP_USER and SMTP_PASS (Gmail and Outlook need an app password, not your normal password).'
-          : `Your mail server couldn’t send the email: ${msg.slice(0, 160)}`,
-      );
+      // Tell a refused login apart from a refused email (e.g. a spam filter) by nodemailer's error code,
+      // not by words in the message.
+      const err = e as { code?: string; responseCode?: number; response?: string; message?: string };
+      const reply = (err.response ?? err.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
+      if (err.code === 'EAUTH') {
+        throw new HttpError(502, 'Your mail server refused the login. Check SMTP_USER and SMTP_PASS (Gmail and Outlook need an app password, not your normal password).');
+      }
+      if (err.code === 'EENVELOPE' || err.code === 'EMESSAGE' || (err.responseCode ?? 0) >= 400) {
+        throw new HttpError(502, `Your mail server refused this email${/spam/i.test(reply) ? ' as spam' : ''}. Its reply: ${reply || 'no details'}`);
+      }
+      throw new HttpError(502, `Your mail server couldn’t send the email: ${reply}`);
     }
     // The server can accept the login but refuse some recipients; don't report that as sent.
     const rejected = (info.rejected ?? []).map(String);
@@ -146,7 +151,7 @@ export async function sendMail(mail: Mail): Promise<void> {
         bcc: mail.bcc?.length ? mail.bcc : undefined,
         reply_to: mail.replyTo,
         subject: mail.subject,
-        html: mail.html,
+        html: mail.html || undefined,
         text: mail.text,
         attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: Buffer.from(a.content).toString('base64') })),
       }),

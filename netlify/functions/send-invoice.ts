@@ -19,6 +19,8 @@ interface Body {
   subject?: string;
   message?: string;
   attach_pdf?: boolean;
+  /** Send without HTML formatting (helps a new domain past spam filters). */
+  plain_text?: boolean;
 }
 
 const cleanList = (v: unknown) => (Array.isArray(v) ? v : []).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
@@ -100,7 +102,7 @@ export default handler(async (req) => {
     bcc,
     replyTo,
     subject,
-    html: invoiceEmailHtml(view),
+    html: body.plain_text ? undefined : invoiceEmailHtml(view),
     text: invoiceEmailText(view),
     attachments: attachPdf
       ? [{ filename: `${doc.invoice.invoice_number.replace(/[^\w.-]+/g, '_')}.pdf`, content: await renderInvoicePdf(doc), contentType: 'application/pdf' }]

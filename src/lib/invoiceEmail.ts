@@ -44,6 +44,7 @@ export interface SendEmailInput {
   subject: string;
   message: string;
   attach_pdf?: boolean;
+  plain_text?: boolean;
 }
 export const sendInvoiceEmail = (input: SendEmailInput) => callFunction<{ ok: true }>('send-invoice', input);
 

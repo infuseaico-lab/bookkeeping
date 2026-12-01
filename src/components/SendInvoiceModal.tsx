@@ -31,6 +31,7 @@ export default function SendInvoiceModal({
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [attachPdf, setAttachPdf] = useState(true);
+  const [plainText, setPlainText] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -45,6 +46,7 @@ export default function SendInvoiceModal({
     setSubject(d.subject);
     setMessage(d.message);
     setAttachPdf(true);
+    setPlainText(false);
     setErrors({});
     setFormError(null);
     getEmailStatus()
@@ -67,7 +69,7 @@ export default function SendInvoiceModal({
     setSending(true);
     setFormError(null);
     try {
-      await sendInvoiceEmail({ invoice_id: invoice.id, kind, to: toList.emails, cc: ccList.emails, subject: subject.trim(), message, attach_pdf: attachPdf });
+      await sendInvoiceEmail({ invoice_id: invoice.id, kind, to: toList.emails, cc: ccList.emails, subject: subject.trim(), message, attach_pdf: attachPdf, plain_text: plainText });
       const what = kind === 'reminder' ? 'Reminder' : 'Invoice';
       toast(IS_DEMO ? `Demo: ${what.toLowerCase()} email logged, nothing was actually sent.` : `${what} sent to ${toList.emails.join(', ')}`, IS_DEMO ? 'info' : 'success');
       onSent();
@@ -111,6 +113,13 @@ export default function SendInvoiceModal({
           <label className="flex items-center gap-2.5">
             <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" checked={attachPdf} onChange={(e) => setAttachPdf(e.target.checked)} />
             Attach the invoice as a PDF
+          </label>
+          <label className="flex items-start gap-2.5">
+            <input type="checkbox" className="mt-0.5" checked={plainText} onChange={(e) => setPlainText(e.target.checked)} />
+            <span>
+              Send as plain text (no formatting)
+              <span className="block text-xs text-slate-500">Can help emails from a new domain get past spam filters.</span>
+            </span>
           </label>
           <p className="flex items-start gap-2.5">
             <Icon name="link" className="mt-0.5 h-4 w-4 flex-none text-slate-400" />
