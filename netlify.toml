@@ -11,6 +11,8 @@
   node_bundler = "esbuild"
   # CommonJS packages that require Node built-ins: load them as regular modules instead of bundling them.
   external_node_modules = ["nodemailer", "pg"]
+  # Shipped with the functions so the server can set the database up itself if the build couldn't.
+  included_files = ["db/migrations/*.sql"]
 
 [dev]
   framework = "vite"

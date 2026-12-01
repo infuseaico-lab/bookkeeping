@@ -7,29 +7,57 @@
  * webhook, sign-in bookkeeping) runs as the database owner.
  */
 import pg from 'pg';
-import { HttpError, env } from './env';
+import { HttpError } from './env';
+import { DB_URL_NAMES, databaseUrlFrom, findMigrationsDir, isUpToDate, migrate, migrationUrlFrom } from './migrate';
 
 let pool: pg.Pool | null = null;
+let ready: Promise<void> | null = null;
 
 export function databaseUrl(): string | undefined {
-  return env('DATABASE_URL') ?? env('NETLIFY_DATABASE_URL');
+  return databaseUrlFrom(process.env);
+}
+
+function connectionString(): string {
+  const url = databaseUrl();
+  if (!url) {
+    throw new HttpError(503, `The database isn’t connected yet. In Netlify, add Netlify DB to this project (or set DATABASE_URL), then deploy again. (Looked for ${DB_URL_NAMES}.)`);
+  }
+  return url;
 }
 
 export function getPool(): pg.Pool {
   if (pool) return pool;
-  const connectionString = databaseUrl();
-  if (!connectionString) {
-    throw new HttpError(503, 'The database isn’t connected yet. In Netlify, add Netlify DB to this site (or set DATABASE_URL), then deploy again.');
-  }
-  pool = new pg.Pool({ connectionString, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+  pool = new pg.Pool({ connectionString: connectionString(), max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
   pool.on('error', (e) => console.error('Postgres pool error', e));
   return pool;
+}
+
+/**
+ * Once per server instance: make sure the database is set up. Normally the build already did
+ * it; this covers a build that couldn't see the database (e.g. its variable is scoped to
+ * functions only). Migrations ship with the function (netlify.toml included_files).
+ */
+function ensureSchema(): Promise<void> {
+  ready ??= (async () => {
+    const dir = findMigrationsDir();
+    if (!dir) return; // not bundled (local tools): rely on `npm run migrate`
+    const p = getPool();
+    if (await isUpToDate((sql) => p.query(sql), dir)) return;
+    console.log('Database not up to date: applying migrations now.');
+    await migrate(migrationUrlFrom(process.env) ?? connectionString(), dir);
+  })().catch((e) => {
+    ready = null; // try again on the next request
+    console.error('Database setup failed', e);
+    throw new HttpError(503, `The database couldn’t be set up: ${(e as Error).message}`);
+  });
+  return ready;
 }
 
 export type Db = Pick<pg.PoolClient, 'query'>;
 
 /** Run `fn` in a transaction as the database owner (no row-level security). */
 export async function asOwner<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  await ensureSchema();
   const client = await getPool().connect();
   try {
     await client.query('begin');

@@ -11,7 +11,7 @@
     "test": "vitest run",
     "build:demo": "VITE_DEMO=1 vite build && node scripts/inline-demo.mjs",
     "import:freshbooks": "tsx scripts/freshbooks-import.ts",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "tsx scripts/migrate.ts"
   },
   "dependencies": {
     "@netlify/blobs": "^8.1.0",

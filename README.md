@@ -50,7 +50,7 @@ Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `NETLIFY_DATABASE_URL` / `DATABASE_URL` | build + functions | Set by Netlify DB, or set `DATABASE_URL` yourself. |
+| `NETLIFY_DB_URL` / `NETLIFY_DATABASE_URL` / `DATABASE_URL` | build + functions | Set by Netlify DB, or set `DATABASE_URL` yourself. If the build can't see it, the functions apply migrations on first use (`db/migrations` ships with them). |
 | `APP_URL` | functions | Public site URL for links in emails and Stripe redirects. Defaults to Netlify's `URL`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email | Invoices, reminders, and sign-up / reset emails. See [Email](#email-invoices-and-reminders). Required before anyone can sign up. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | email | Alternative to SMTP: [Resend](https://resend.com). Used only when SMTP isn't set. |

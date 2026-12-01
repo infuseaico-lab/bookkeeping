@@ -40,14 +40,14 @@ For test emails sent *to a client*, use a "plus" address of OWNER_EMAIL, e.g. `n
    - Project name: try `suitebooks`. If it's taken, accept a suggestion.
 3. Press **Deploy**. Wait for **Published** (2–4 minutes). Write down the address, e.g. `https://suitebooks.netlify.app`.
 
-   ✅ The deploy log contains "No database connected yet: skipping migrations". That's expected for now.
+   ✅ The deploy log contains "No database connection string found … skipping migrations at build time". That's expected for now.
    ✅ Opening the netlify.app address shows the SuiteBooks **Sign in** page.
 
 ## Part 2 · Database: Netlify DB (about 5 min)
 
 1. In the Netlify project, find **Netlify DB**. It's in the project's left sidebar (may be called **Database**), or under **Extensions** as **Neon**. Install or enable it if asked, then **create / connect a database** for this project.
 2. If Netlify offers to **Claim** the database (link it to a Neon account), do it now. **Ask the user** to sign in or sign up at Neon if needed; "Continue with GitHub/Google" is fine. An unclaimed database is deleted after a few days.
-3. **Project configuration → Environment variables**: ✅ `NETLIFY_DATABASE_URL` (and `NETLIFY_DATABASE_URL_UNPOOLED`) now appear. Don't change or copy them.
+3. **Project configuration → Environment variables**: ✅ a database variable now appears: `NETLIFY_DB_URL` or `NETLIFY_DATABASE_URL` (sometimes with an `_UNPOOLED` twin). Either name works. Don't change or copy them.
 
 **If you can't find Netlify DB anywhere:** use Neon directly instead.
 - Go to **https://console.neon.tech** (ask the user to sign up/in) → **New project**. Name `suitebooks`, region closest to Netlify's US East functions (**AWS US East (Ohio)** or **N. Virginia**) → Create.
@@ -56,7 +56,11 @@ For test emails sent *to a client*, use a "plus" address of OWNER_EMAIL, e.g. `n
 
 Then go to **Deploys → Trigger deploy → Deploy project** (may say "Deploy site") and wait for **Published**.
 
-✅ The new deploy log shows lines like `Applying 20261130000000_platform.sql` … `Database up to date (10 migrations applied).` (Open the deploy → **Deploy log**, and search for "Database".)
+✅ Open the deploy → **Deploy log** and search for "Database". You'll see one of two things:
+- `Applying 20261130000000_platform.sql` … `Database up to date (10 migrations applied).` The build set up the database.
+- `No database connection string found … Database-looking variables available to this build: …`. The build can't see the database, which is fine: the site sets the database up itself on its first request. Note which variables the log lists, for your report.
+
+✅ Either way, `https://<your-netlify-address>/api/auth/v1/settings` shows `{"disable_signup":false,...}` (the first load may take a few seconds while the database is set up).
 
 ## Part 3 · Email through ImprovMX (about 10 min)
 
@@ -98,7 +102,10 @@ Write down which one it is.
 2. Delete **only** these, if present: `CNAME Record | www | parkingpage.namecheap.com` and `URL Redirect Record | @ | …`.
 3. **Add new record** → **A Record** · Host `@` · Value `75.2.60.5` · TTL Automatic → ✔ save. Use the IP Netlify's domain page shows if it's different.
 4. **Add new record** → **CNAME Record** · Host `www` · Value `your-project.netlify.app` (your real Netlify address, no `https://`) · TTL Automatic → ✔ save.
-5. If Part 3 step 2 listed missing ImprovMX records, add exactly those here (Namecheap → Advanced DNS; for MX records use the **Mail Settings → Custom MX** section if Namecheap asks).
+5. **Email records for ImprovMX.** Further down the Advanced DNS page is **Mail Settings**.
+   - If it says **Email Forwarding** (Namecheap's own forwarding): first check Namecheap → **Domain** tab → **Redirect Email** for any forwards the user relies on, and recreate each one as an alias in ImprovMX (Part 3). Switching ends Namecheap's forwarding. Then set Mail Settings to **Custom MX** and add `mx1.improvmx.com` (priority `10`) and `mx2.improvmx.com` (priority `20`). This also removes Namecheap's locked forwarding SPF record, which is expected.
+   - In **Host Records**, add a **TXT Record** · Host `@` · Value `v=spf1 include:spf.improvmx.com ~all`, unless an SPF record with `include:spf.improvmx.com` already exists. Never have two `v=spf1` records.
+   - Add any DKIM (and DMARC) records exactly as ImprovMX lists them for the domain.
 6. ✅ The records show the A and CNAME above, and the ImprovMX records (MX `mx1.improvmx.com` / `mx2.improvmx.com`, a TXT `v=spf1 include:spf.improvmx.com …`, and any DKIM records) are still there.
 
 **4B · DNS in Netlify**
@@ -237,9 +244,10 @@ Never include passwords or keys in the report.
 | What you see | What to do |
 | --- | --- |
 | Deploy log: `Migration … failed: …` | Copy the error line into your report and stop. Don't change the database by hand. |
-| Deploy log still says "No database connected yet" after Part 2 | `NETLIFY_DATABASE_URL` / `DATABASE_URL` isn't set for builds. Check Environment variables (scope should include **Builds**), then Trigger deploy. |
+| Deploy log says "No database connection string found" after Part 2 | Fine as long as `/api/auth/v1/settings` shows JSON: the site sets the database up on first use. If that page shows "The database isn’t connected yet", the functions can't see a database variable either. Check Environment variables for `NETLIFY_DB_URL` / `NETLIFY_DATABASE_URL` / `DATABASE_URL` (scope must include **Functions**), then Trigger deploy. |
 | Deploy log: TypeScript or `npm` error | Don't edit code. Report the first red error lines and stop. |
-| The app shows "The database isn’t connected yet" or "hasn’t been set up yet" | Part 2 isn't finished, or the deploy after it didn't run. Trigger deploy and check the log for "Database up to date". |
+| The app shows "The database isn’t connected yet" | Part 2 isn't finished, or the deploy after it didn't run. Trigger deploy. |
+| The app shows "The database couldn’t be set up: …" | Copy the whole message into your report and stop. |
 | Sign-up says "Email isn’t set up on the server yet" | `SMTP_HOST`, `SMTP_USER` or `SMTP_PASS` is missing. Fix it (Part 3), then Trigger deploy. |
 | Settings → Email says "Your mail server refused the login" | Wrong `SMTP_USER` / `SMTP_PASS`. `SMTP_USER` must be the full alias address, and the password must be the ImprovMX **SMTP credential** password. Or the ImprovMX plan doesn't include SMTP; tell the user. |
 | Emails sent but never arrive / land in spam | ImprovMX DNS checks (SPF/DKIM) aren't all green. Add the missing records exactly as ImprovMX lists them, wait, and test again. |

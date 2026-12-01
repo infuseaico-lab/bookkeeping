@@ -15,13 +15,13 @@ To have Claude in Chrome do all of this and test it, give it [GO-LIVE-CLAUDE-CHR
 ## 1. Netlify project
 
 1. **Add new project → Import an existing project → GitHub** → `infuseaico-lab/bookkeeping`, branch `claude/wonderful-pascal-u1ie1v`. Leave the build settings alone; they come from `netlify.toml`.
-2. Deploy. The first build prints "No database connected yet: skipping migrations". That's expected.
+2. Deploy. The first build prints "No database connection string found … skipping migrations". That's expected.
 
 ## 2. Database (Netlify DB)
 
-1. In the project, open **Netlify DB** (in the sidebar, or under **Extensions → Neon**) and create / connect a database. Netlify adds `NETLIFY_DATABASE_URL` and `NETLIFY_DATABASE_URL_UNPOOLED` to the environment variables.
+1. In the project, open **Netlify DB** (in the sidebar, or under **Extensions → Neon**) and create / connect a database. Netlify adds the connection string to the environment variables as `NETLIFY_DB_URL` or `NETLIFY_DATABASE_URL`. SuiteBooks reads either, plus `DATABASE_URL`.
 2. **Claim the database** when Netlify offers it (it links it to a free Neon account). Unclaimed databases are deleted after a few days.
-3. **Deploys → Trigger deploy**. The build log shows "Applying 20261130000000_platform.sql … Database up to date". Every later deploy applies only new migrations.
+3. **Deploys → Trigger deploy**. The build log shows "Applying 20261130000000_platform.sql … Database up to date", and every later deploy applies only new migrations. If the build can't see the database variable (it may be scoped to functions only), the log says so, and the site applies the migrations itself on its first request instead.
 
 Using another Postgres instead (your own Neon project, or any provider): set `DATABASE_URL` to its connection string and redeploy.
 
