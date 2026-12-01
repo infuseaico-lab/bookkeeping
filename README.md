@@ -71,7 +71,7 @@ Other scripts: `npm run typecheck`, `npm test` (invoice math), `npm run build`.
 
 ### 4. Deploy to Netlify
 
-Step-by-step, including the custom domain, Supabase, email and Stripe: **[DEPLOY.md](DEPLOY.md)**. `netlify.toml` already sets the build command, publish directory, functions, Node version, security headers and the SPA redirect.
+Step-by-step, including the custom domain, Supabase, email and Stripe: **[DEPLOY.md](DEPLOY.md)**. To have Claude in Chrome do it and test everything: **[GO-LIVE-CLAUDE-CHROME.md](GO-LIVE-CLAUDE-CHROME.md)**. `netlify.toml` already sets the build command, publish directory, functions, Node version, security headers and the SPA redirect.
 
 ## Online payments (Stripe, test mode first)
 

@@ -5,6 +5,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # The Supabase URL and anon key are public by design and end up in the browser bundle;
+  # don't let secret scanning fail the build over them.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY"
 
 [functions]
   node_bundler = "esbuild"

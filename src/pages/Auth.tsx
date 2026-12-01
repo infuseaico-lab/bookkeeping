@@ -101,7 +101,7 @@ export function LoginPage() {
   };
 
   const resendConfirmation = async () => {
-    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: window.location.origin } });
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/settings?welcome=1` } });
     if (error) return setFormError(error.message);
     setResent(true);
   };
@@ -340,7 +340,7 @@ export function SignupPage() {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { business_name: businessName.trim() }, emailRedirectTo: window.location.origin },
+      options: { data: { business_name: businessName.trim() }, emailRedirectTo: `${window.location.origin}/settings?welcome=1` },
     });
     setBusy(false);
     if (error) return setFormError(error.message);
