@@ -384,6 +384,7 @@ const MAIL_HOSTS: [string, string, string][] = [
   ['Gmail / Google Workspace', 'smtp.gmail.com', '465'],
   ['Outlook / Microsoft 365', 'smtp.office365.com', '587'],
   ['Zoho Mail', 'smtp.zoho.com', '465'],
+  ['Namecheap Private Email', 'mail.privateemail.com', '465'],
   ['Yahoo Mail', 'smtp.mail.yahoo.com', '465'],
   ['iCloud Mail', 'smtp.mail.me.com', '587'],
 ];

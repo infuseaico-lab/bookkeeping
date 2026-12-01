@@ -70,7 +70,7 @@ Other scripts: `npm run typecheck`, `npm test` (invoice math), `npm run build`.
 
 ### 4. Deploy to Netlify
 
-Connect the repository in Netlify. `netlify.toml` already sets the build command (`npm run build`), publish directory (`dist`), the functions directory, and the SPA redirect. Add the environment variables and deploy.
+Step-by-step, including the custom domain, Supabase, email and Stripe: **[DEPLOY.md](DEPLOY.md)**. `netlify.toml` already sets the build command, publish directory, functions, Node version, security headers and the SPA redirect.
 
 ## Online payments (Stripe, test mode first)
 
@@ -101,6 +101,7 @@ Invoices are emailed with a **View invoice & pay** button and the PDF attached. 
    | Gmail / Google Workspace | `smtp.gmail.com` | `465` |
    | Outlook / Microsoft 365 | `smtp.office365.com` | `587` |
    | Zoho Mail | `smtp.zoho.com` | `465` |
+   | Namecheap Private Email | `mail.privateemail.com` | `465` |
    | Yahoo Mail | `smtp.mail.yahoo.com` | `465` |
    | iCloud Mail | `smtp.mail.me.com` | `587` |
 

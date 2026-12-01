@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build:demo": "VITE_DEMO=1 vite build && node scripts/inline-demo.mjs",
-    "import:freshbooks": "tsx scripts/freshbooks-import.ts"
+    "import:freshbooks": "tsx scripts/freshbooks-import.ts",
+    "db:bundle": "node scripts/bundle-sql.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
