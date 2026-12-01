@@ -1,4 +1,4 @@
-/** Writes imported records into Supabase with the service-role key (bypasses RLS; scoped by account id). */
+/** Writes imported records through the SuiteBooks API with the server key (SERVICE_API_KEY): trusted, scoped by account id. */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ClientRow, InvoicePayload, PaymentRow } from '../../shared/import/freshbooksApi';
 import type { ImportTarget, TargetClient } from '../../shared/import/freshbooksImporter';
@@ -11,18 +11,9 @@ function check<T>(res: { data: T; error: { message: string; code?: string } | nu
 export async function resolveAccountId(db: SupabaseClient, opts: { accountId?: string; email?: string }): Promise<string> {
   if (opts.accountId) return opts.accountId;
   if (!opts.email) throw new Error('Pass --account-email <your SuiteBooks login email> (or --account-id).');
-  const wanted = opts.email.trim().toLowerCase();
-  for (let page = 1; page < 100; page++) {
-    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) throw new Error(`Looking up user: ${error.message}`);
-    const user = data.users.find((u) => u.email?.toLowerCase() === wanted);
-    if (user) {
-      const acc = check(await db.from('accounts').select('id').eq('owner_id', user.id).single(), 'Loading account');
-      return acc.id as string;
-    }
-    if (data.users.length < 1000) break;
-  }
-  throw new Error(`No SuiteBooks user with email ${opts.email}. Sign up in the app first.`);
+  const id = check(await db.rpc('account_id_for_email', { p_email: opts.email }), 'Looking up account');
+  if (!id) throw new Error(`No SuiteBooks user with email ${opts.email}. Sign up in the app first.`);
+  return id as string;
 }
 
 export class SupabaseTarget implements ImportTarget {
@@ -31,8 +22,9 @@ export class SupabaseTarget implements ImportTarget {
     private accountId: string,
   ) {}
 
-  static fromEnv(url: string, serviceKey: string) {
-    return createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  /** siteUrl: e.g. https://suitebooks.online (the API lives at /api). */
+  static fromEnv(siteUrl: string, serviceKey: string) {
+    return createClient(`${siteUrl.replace(/\/$/, '')}/api`, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   }
 
   async account() {

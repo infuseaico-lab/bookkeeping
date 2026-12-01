@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { initialUrlHash, supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
-import { DEMO_LOGIN, IS_DEMO, SIGNUPS_OPEN } from '../lib/demo';
+import { DEMO_LOGIN, IS_DEMO, fetchSignupsOpen } from '../lib/demo';
 import { Button, ButtonLink, FormError, Input, LogoMark, PageLoader, cx } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,6 +55,14 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
 }
 
 /** Sign-in page shared bits: an info box (demo hint, notices). */
+function useSignupsOpen(): boolean | null {
+  const [open, setOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    void fetchSignupsOpen().then(setOpen);
+  }, []);
+  return open;
+}
+
 function Notice({ tone = 'info', children }: { tone?: 'info' | 'success'; children: ReactNode }) {
   return (
     <div className={cx('mb-5 rounded-lg px-4 py-3 text-sm ring-1', tone === 'success' ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-brand-50 text-brand-900 ring-brand-200')}>
@@ -76,6 +84,7 @@ export function LoginPage() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const signupsOpen = useSignupsOpen();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -111,7 +120,7 @@ export function LoginPage() {
       title="Sign in"
       subtitle="Welcome back. Sign in to your invoices."
       footer={
-        SIGNUPS_OPEN && (
+        signupsOpen && (
           <>
             New here?{' '}
             <Link to="/signup" className={linkCls}>
@@ -246,7 +255,7 @@ export function ForgotPasswordPage() {
   );
 }
 
-/** Where the emailed reset link lands: Supabase signs the person in for recovery, and they choose a new password. */
+/** Where the emailed reset link lands: the server (/api/auth) signs the person in for recovery, and they choose a new password. */
 export function ResetPasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -319,6 +328,7 @@ export function ResetPasswordPage() {
 
 export function SignupPage() {
   const navigate = useNavigate();
+  const signupsOpen = useSignupsOpen();
   const [businessName, setBusinessName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -348,7 +358,7 @@ export function SignupPage() {
     navigate('/settings?welcome=1', { replace: true });
   };
 
-  if (!SIGNUPS_OPEN) return <Navigate to="/login" replace />;
+  if (signupsOpen === false) return <Navigate to="/login" replace />;
 
   if (checkEmail) {
     return (

@@ -1,5 +1,5 @@
 /**
- * One-time import from the FreshBooks API into SuiteBooks (Supabase).
+ * One-time import from the FreshBooks API into SuiteBooks.
  *
  *   npm run import:freshbooks -- --account-email you@example.com --dry-run
  *   npm run import:freshbooks -- --account-email you@example.com
@@ -11,7 +11,8 @@
  *   --dry-run                 read everything and report, write nothing
  *
  * Environment (.env): FRESHBOOKS_CLIENT_ID, FRESHBOOKS_CLIENT_SECRET, FRESHBOOKS_REDIRECT_URI,
- * SUPABASE_URL (or VITE_SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY. Optional: FRESHBOOKS_SCOPES.
+ * SUITEBOOKS_URL (e.g. https://suitebooks.online), SERVICE_API_KEY (the same value as in Netlify).
+ * Optional: FRESHBOOKS_SCOPES.
  */
 import { existsSync } from 'node:fs';
 import { formatSummary, runImport } from '../shared/import/freshbooksImporter';
@@ -60,7 +61,7 @@ async function main() {
   });
   const fb = new FreshbooksApi(auth);
 
-  const db = SupabaseTarget.fromEnv(env('SUPABASE_URL', 'VITE_SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+  const db = SupabaseTarget.fromEnv(env('SUITEBOOKS_URL', 'APP_URL'), env('SERVICE_API_KEY'));
   const accountId = await resolveAccountId(db, { accountId: a['account-id'] as string, email: a['account-email'] as string });
 
   const businesses = await fb.businesses();

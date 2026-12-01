@@ -1,7 +1,7 @@
 /**
  * In-memory stand-in for Supabase used only by the demo build (VITE_DEMO=1).
  * It answers the PostgREST/Auth requests the app makes and mirrors the
- * database rules in supabase/migrations (status derivation, payment checks,
+ * database rules in db/migrations (status derivation, payment checks,
  * totals via the same calcInvoice formula). State resets on reload.
  */
 import { calcInvoice, depositAmount } from '../../shared/calc';

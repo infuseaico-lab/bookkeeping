@@ -1,6 +1,6 @@
 import type Stripe from 'stripe';
 import { HttpError, handler, json, requireEnv } from './_lib/env';
-import { adminClient } from './_lib/supabase';
+import { asService } from './_lib/db';
 import { stripe } from './_lib/stripe';
 
 /**
@@ -33,35 +33,41 @@ export default handler(async (req) => {
   const invoiceId = session.metadata?.invoice_id ?? session.client_reference_id;
   if (!invoiceId) return json(200, { received: true, ignored: 'no invoice id' });
 
-  const db = adminClient();
-  const { data: existing } = await db.from('payments').select('id').eq('stripe_session_id', session.id).maybeSingle();
-  if (existing) return json(200, { received: true, duplicate: true });
+  const outcome = await asService(async (db) => {
+    const existing = await db.query('select id from public.payments where stripe_session_id = $1', [session.id]);
+    if (existing.rows[0]) return { received: true, duplicate: true };
 
-  const { data: inv, error } = await db.from('invoices').select('id, balance_cents, status').eq('id', invoiceId).maybeSingle();
-  if (error) throw new HttpError(500, error.message); // 500 → Stripe retries
-  if (!inv) return json(200, { received: true, ignored: 'invoice not found' });
+    const r = await db.query('select id, balance_cents, status from public.invoices where id = $1', [invoiceId]);
+    const inv = r.rows[0] as { id: string; balance_cents: string | number; status: string } | undefined;
+    if (!inv) return { received: true, ignored: 'invoice not found' };
 
-  const paid = session.amount_total ?? 0;
-  // Never record more than the balance (e.g. if a manual payment landed meanwhile).
-  const amount = Math.min(paid, Number(inv.balance_cents));
-  if (amount <= 0 || inv.status === 'void') {
-    console.warn(`Stripe payment ${session.id} for invoice ${invoiceId} could not be applied (balance ${inv.balance_cents}, status ${inv.status}). Refund it from the Stripe dashboard if needed.`);
-    return json(200, { received: true, unapplied: true });
-  }
+    const paid = session.amount_total ?? 0;
+    // Never record more than the balance (e.g. if a manual payment landed meanwhile).
+    const amount = Math.min(paid, Number(inv.balance_cents));
+    if (amount <= 0 || inv.status === 'void') {
+      console.warn(`Stripe payment ${session.id} for invoice ${invoiceId} could not be applied (balance ${inv.balance_cents}, status ${inv.status}). Refund it from the Stripe dashboard if needed.`);
+      return { received: true, unapplied: true };
+    }
 
-  const paymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
-  const { error: insErr } = await db.from('payments').insert({
-    invoice_id: inv.id,
-    payment_date: new Date((event.created ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10),
-    amount_cents: amount,
-    method: 'credit_card',
-    reference: paymentIntent ?? session.id,
-    notes: amount < paid ? `Paid online via Stripe (${paid - amount} cents over balance not applied)` : 'Paid online via Stripe',
-    stripe_session_id: session.id,
+    const paymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+    try {
+      await db.query(
+        `insert into public.payments (invoice_id, payment_date, amount_cents, method, reference, notes, stripe_session_id)
+         values ($1, $2, $3, 'credit_card', $4, $5, $6)`,
+        [
+          inv.id,
+          new Date((event.created ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10),
+          amount,
+          paymentIntent ?? session.id,
+          amount < paid ? `Paid online via Stripe (${paid - amount} cents over balance not applied)` : 'Paid online via Stripe',
+          session.id,
+        ],
+      );
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') return { received: true, duplicate: true };
+      throw e; // 500 -> Stripe retries
+    }
+    return { received: true, recorded: amount };
   });
-  if (insErr) {
-    if (insErr.code === '23505') return json(200, { received: true, duplicate: true });
-    throw new HttpError(500, insErr.message);
-  }
-  return json(200, { received: true, recorded: amount });
+  return json(200, outcome);
 });

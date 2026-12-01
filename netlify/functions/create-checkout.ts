@@ -1,5 +1,6 @@
 import { HttpError, appUrl, handler, json } from './_lib/env';
-import { adminClient, loadInvoiceDocument } from './_lib/supabase';
+import { loadInvoiceDocument } from './_lib/invoices';
+import { asService } from './_lib/db';
 import { stripe } from './_lib/stripe';
 import { amountDueNow } from '../../shared/calc';
 
@@ -15,8 +16,8 @@ export default handler(async (req) => {
   const body = (await req.json().catch(() => null)) as { token?: string; amount_cents?: number } | null;
   const token = String(body?.token ?? '');
 
-  // Service role so we never expose drafts and always read the live balance.
-  const doc = await loadInvoiceDocument(adminClient(), token);
+  // As the server, so we always read the live balance; drafts are refused below.
+  const doc = await asService((db) => loadInvoiceDocument(db, token));
   const inv = doc.invoice;
   if (inv.status === 'draft') throw new HttpError(404, 'Invoice not found.');
   if (!doc.business.stripe_enabled) throw new HttpError(400, 'Online payments are not enabled for this invoice.');

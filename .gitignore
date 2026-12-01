@@ -8,3 +8,4 @@ dist
 *.tsbuildinfo
 dist-demo
 .freshbooks-token.json
+.devserver.mts

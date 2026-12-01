@@ -11,14 +11,16 @@
     "test": "vitest run",
     "build:demo": "VITE_DEMO=1 vite build && node scripts/inline-demo.mjs",
     "import:freshbooks": "tsx scripts/freshbooks-import.ts",
-    "db:bundle": "node scripts/bundle-sql.mjs"
+    "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "^8.1.0",
     "@supabase/supabase-js": "^2.120.0",
     "bootstrap": "^6.0.0-alpha.2",
     "nodemailer": "^6.9.16",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
+    "pg": "^8.13.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.6",
@@ -28,6 +30,7 @@
     "@netlify/functions": "^2.8.2",
     "@types/node": "^22.20.7",
     "@types/nodemailer": "^6.4.17",
+    "@types/pg": "^8.11.10",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",

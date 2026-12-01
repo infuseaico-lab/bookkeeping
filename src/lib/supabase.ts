@@ -1,10 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { IS_DEMO } from './demo';
 
-const url = IS_DEMO ? 'https://demo.suitebooks.local' : import.meta.env.VITE_SUPABASE_URL;
-const anonKey = IS_DEMO ? 'demo' : import.meta.env.VITE_SUPABASE_ANON_KEY;
+/**
+ * The app's data, sign-in and logo storage are served by this site's own /api function
+ * (netlify/functions/api.ts), which speaks the same protocol as Supabase. supabase-js is used
+ * only as the client library for it; there is no Supabase project.
+ */
+const url = IS_DEMO ? 'https://demo.suitebooks.local' : `${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8888'}/api`;
+const anonKey = IS_DEMO ? 'demo' : 'suitebooks-public';
 
-export const isConfigured = Boolean(url && anonKey);
 
 /**
  * The URL fragment the page was opened with, read before Supabase consumes it. A password-reset
@@ -32,11 +36,7 @@ function demoOptions() {
   };
 }
 
-export const supabase = createClient(
-  url || 'http://localhost:54321',
-  anonKey || 'missing-anon-key',
-  IS_DEMO ? demoOptions() : { auth: { persistSession: true, autoRefreshToken: true } },
-);
+export const supabase = createClient(url, anonKey, IS_DEMO ? demoOptions() : { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'suitebooks-auth' } });
 
 /** Headers for calling our Netlify Functions as the signed-in user. */
 export async function authHeaders(): Promise<Record<string, string>> {

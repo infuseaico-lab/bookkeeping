@@ -3,19 +3,25 @@
 A small FreshBooks-style app with three areas: **Clients**, **Invoices**, and **Payments**, plus a dashboard and settings.
 
 - React + Vite + TypeScript + Tailwind CSS
-- Supabase (Postgres, Auth, Row Level Security, Storage for logos)
-- Netlify hosting + Netlify Functions (PDFs, email, Stripe)
+- Netlify only: hosting, Netlify Functions (the `/api` backend, PDFs, email, Stripe), Netlify DB (Postgres) and Netlify Blobs (logos). No Supabase.
+- Postgres with Row Level Security: every request runs as the signed-in person, so the database itself keeps accounts apart.
 - Money is stored as integer cents everywhere (`bigint` columns, integer math in TypeScript).
 
 ## How it fits together
 
 | Concern | Where it lives |
 | --- | --- |
-| Schema, RLS, triggers, RPCs | `supabase/migrations/20261201000000_init.sql` |
+| Schema, RLS, triggers, RPCs | `db/migrations/*.sql`, applied automatically by `npm run migrate` during every Netlify build |
+| Backend API (`/api/*`): data, sign-in, logos | `netlify/functions/api.ts` + `_lib/rest.ts`, `_lib/auth.ts`, `_lib/storage.ts` |
 | Invoice math (shared by UI + PDF; mirrors SQL) | `shared/calc.ts` (tests in `shared/calc.test.ts`) |
 | UI pages | `src/pages/*` |
 | PDF rendering | `netlify/functions/_lib/pdf.ts` (pdf-lib) |
-| Server functions | `netlify/functions/*.ts` |
+| Other server functions (email, PDF, Stripe) | `netlify/functions/*.ts` |
+
+**The backend.** The browser uses the supabase-js client library, but it talks to this site's own `/api` function, which speaks the same protocol:
+- `/api/rest/v1/…`: data. Table and column names come from fixed lists; values are bound parameters. Each request runs in a transaction as the `anon` or `authenticated` role with the user's id set, so the row-level security policies decide what can be read or changed.
+- `/api/auth/v1/…`: sign-up with email confirmation, sign-in, refresh, sign-out, forgot / reset password. bcrypt hashes, one-hour signed access tokens, rotating hashed refresh tokens, single-use emailed links, and a lockout after 10 wrong passwords. The signing secret is generated in the database.
+- `/api/storage/v1/…`: logo upload (owner only, checked PNG/JPEG ≤ 2 MB), and public download for emails and PDFs.
 
 Key rules enforced **in the database** so they hold no matter which client writes:
 
@@ -28,33 +34,29 @@ Key rules enforced **in the database** so they hold no matter which client write
 
 ## Setup
 
-### 1. Supabase
+### 1. Database
 
-2. Apply the migrations in `supabase/migrations/`, oldest first: either paste each file into the SQL editor and run it, or with the Supabase CLI:
-2. Apply the migration — either paste `supabase/migrations/20261201000000_init.sql` into the SQL editor and run it, or with the Supabase CLI:
-   ```bash
-   supabase link --project-ref YOUR-PROJECT-REF
-   ```
-   ```bash
-   supabase db push
-   ```
-   The migration also creates the public `logos` storage bucket and its policies.
-3. **Authentication → URL Configuration**: set *Site URL* to your Netlify URL (and add `http://localhost:8888` for local dev) so confirmation emails link back correctly. Turn off "Confirm email" if you want instant sign-in while testing.
+Any Postgres 15+ works. On Netlify, use **Netlify DB** (it sets `NETLIFY_DATABASE_URL`). Locally, set `DATABASE_URL`. The schema is created and kept up to date by:
+
+```bash
+npm run migrate
+```
+
+This runs automatically as part of every Netlify build (`netlify.toml`). It applies `db/migrations/*.sql` once each, in order, and records them in `auth.schema_migrations`. The database owner needs permission to create roles (Neon / Netlify DB owners have it).
 
 ### 2. Environment variables
 
-Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables under *Site configuration → Environment variables*.
+Copy `.env.example` to `.env` and fill it in. In Netlify, set the same variables under *Project configuration → Environment variables*. Nothing is exposed to the browser.
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | browser | Safe to expose. |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | functions | Optional; fall back to the `VITE_` values. |
-| `SUPABASE_SERVICE_ROLE_KEY` | functions | **Secret.** Used only by Stripe checkout/webhook. |
-| `VITE_SIGNUPS` | browser | Set to `off` to hide "Create an account" (also turn sign-ups off in Supabase). |
-| `APP_URL` | functions | Public site URL for email links and Stripe redirects. Defaults to Netlify's `URL`. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email functions | Send invoices from your own mailbox. See [Email](#email-invoices-and-reminders). `SMTP_FROM` is optional (defaults to `SMTP_USER`). |
-| `RESEND_API_KEY`, `EMAIL_FROM` | email functions | Alternative to SMTP: [Resend](https://resend.com). The `EMAIL_FROM` domain must be verified in Resend. Used only when SMTP isn't set. |
+| `NETLIFY_DATABASE_URL` / `DATABASE_URL` | build + functions | Set by Netlify DB, or set `DATABASE_URL` yourself. |
+| `APP_URL` | functions | Public site URL for links in emails and Stripe redirects. Defaults to Netlify's `URL`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | email | Invoices, reminders, and sign-up / reset emails. See [Email](#email-invoices-and-reminders). Required before anyone can sign up. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | email | Alternative to SMTP: [Resend](https://resend.com). Used only when SMTP isn't set. |
+| `SIGNUPS` | `/api` | `off` hides sign-up and refuses new accounts. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe functions | Optional. Start with test keys (`sk_test_…`). |
+| `SERVICE_API_KEY` | `/api` | Optional, ≥ 32 random characters. Only for the FreshBooks API import script. |
 
 ### 3. Run locally
 
@@ -65,13 +67,13 @@ npm install
 npx netlify dev
 ```
 
-`netlify dev` serves the Vite app and the functions together at <http://localhost:8888>. Plain `npm run dev` also works for everything except PDF download, sending email, and Stripe.
+`netlify dev` serves the Vite app and the functions (including `/api`) together at <http://localhost:8888>, using `DATABASE_URL` from `.env`. Set `LOCAL_BLOBS_DIR=.blobs` to keep uploaded logos on disk locally. The app needs `/api`, so plain `npm run dev` isn't enough on its own.
 
 Other scripts: `npm run typecheck`, `npm test` (invoice math), `npm run build`.
 
 ### 4. Deploy to Netlify
 
-Step-by-step, including the custom domain, Supabase, email and Stripe: **[DEPLOY.md](DEPLOY.md)**. To have Claude in Chrome do it and test everything: **[GO-LIVE-CLAUDE-CHROME.md](GO-LIVE-CLAUDE-CHROME.md)**. `netlify.toml` already sets the build command, publish directory, functions, Node version, security headers and the SPA redirect.
+Step-by-step, including the custom domain, Netlify DB, email (ImprovMX) and Stripe: **[DEPLOY.md](DEPLOY.md)**. To have Claude in Chrome do it and test everything: **[GO-LIVE-CLAUDE-CHROME.md](GO-LIVE-CLAUDE-CHROME.md)**. `netlify.toml` already sets the build command, publish directory, functions, Node version, security headers and the SPA redirect.
 
 ## Online payments (Stripe, test mode first)
 
@@ -99,6 +101,7 @@ Invoices are emailed with a **View invoice & pay** button and the PDF attached. 
 
    | Provider | `SMTP_HOST` | `SMTP_PORT` |
    | --- | --- | --- |
+   | ImprovMX (your own domain) | `smtp.improvmx.com` | `587` |
    | Gmail / Google Workspace | `smtp.gmail.com` | `465` |
    | Outlook / Microsoft 365 | `smtp.office365.com` | `587` |
    | Zoho Mail | `smtp.zoho.com` | `465` |
@@ -121,9 +124,9 @@ There are two ways in. Both keep FreshBooks invoice numbers, dates and statuses,
 
 A one-time script pulls **all clients, invoices with every line item, and every payment** from the FreshBooks API and writes them into your SuiteBooks account.
 
-1. Apply all the migrations in `supabase/migrations/` (one of them adds the `freshbooks_id` columns).
+1. Deploy SuiteBooks first (the migrations add the `freshbooks_id` columns).
 2. Create an app in the FreshBooks developer portal (<https://my.freshbooks.com/#/developer>). Give it read access to your profile, clients, invoices and payments. Add a redirect URI. FreshBooks requires HTTPS, so use your deployed site's helper page, `https://YOUR-SITE.netlify.app/oauth/freshbooks`. It just displays the code for you to paste.
-3. Fill in `.env`: `FRESHBOOKS_CLIENT_ID`, `FRESHBOOKS_CLIENT_SECRET`, `FRESHBOOKS_REDIRECT_URI`, plus `SUPABASE_URL` (or `VITE_SUPABASE_URL`) and `SUPABASE_SERVICE_ROLE_KEY`.
+3. Fill in `.env`: `FRESHBOOKS_CLIENT_ID`, `FRESHBOOKS_CLIENT_SECRET`, `FRESHBOOKS_REDIRECT_URI`, plus `SUITEBOOKS_URL` (your site, e.g. `https://suitebooks.online`) and `SERVICE_API_KEY`. Set the same `SERVICE_API_KEY` in Netlify and redeploy; you can remove it again after the import.
 4. Sign up in SuiteBooks first, then do a dry run (reads everything, writes nothing):
    ```bash
    npm run import:freshbooks -- --account-email you@example.com --dry-run
@@ -166,7 +169,7 @@ Columns are matched automatically and can be changed; a sample value is shown fo
 
 ## Feature checklist
 
-- **Auth:** email/password sign-up and sign-in, forgot password (emailed reset link → choose a new password), change password in Settings, resend the confirmation email, and `VITE_SIGNUPS=off` to hide sign-up; one business account per user.
+- **Auth:** email/password sign-up with email confirmation, sign-in, forgot password (emailed reset link → choose a new password), change password in Settings, resend the confirmation email, and `SIGNUPS=off` to close sign-up; one business account per user. Built in (`/api/auth`), with no third-party auth service.
 - **Settings:** business profile with logo upload, invoice number prefix and next number, default terms/notes, saved tax rates, currency and date format, Stripe toggle.
 - **Clients:** search, sort, active/archived filter, totals per client (invoiced/paid/outstanding), detail page with invoices, payments and balance, create/edit/archive/delete (delete blocked when invoices exist).
 - **Invoices:** auto-numbered (editable), terms → due date, PO/reference, line items (add/remove/reorder) with per-line tax, percent or fixed discount, live totals; save draft, duplicate, mark as sent, void, delete draft, PDF download, copy public link, send by email (from your own mailbox, with CC and the PDF attached), payment reminders, email history per invoice, bulk email from the list; list with status/client/date filters, search, and totals.

@@ -2,7 +2,6 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect, type ReactNode } from 'react';
 import { useAppTheme } from './context/ThemeContext';
 import { useAuth } from './context/AuthContext';
-import { isConfigured } from './lib/supabase';
 import Layout from './components/Layout';
 import { PageLoader } from './components/ui';
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from './pages/Auth';
@@ -34,19 +33,6 @@ function GuestOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function SetupNotice() {
-  return (
-    <div className="mx-auto max-w-xl px-6 py-20">
-      <h1 className="text-2xl font-semibold">Supabase is not configured</h1>
-      <p className="mt-3 text-slate-600">
-        Copy <code className="rounded bg-slate-100 px-1">.env.example</code> to <code className="rounded bg-slate-100 px-1">.env</code>, set{' '}
-        <code className="rounded bg-slate-100 px-1">VITE_SUPABASE_URL</code> and <code className="rounded bg-slate-100 px-1">VITE_SUPABASE_ANON_KEY</code>, then restart the dev
-        server. See README.md for the full setup.
-      </p>
-    </div>
-  );
-}
-
 export default function App() {
   const { account } = useAuth();
   const { setPreference } = useAppTheme();
@@ -55,7 +41,6 @@ export default function App() {
     if (account) setPreference(account.theme ?? 'dark');
   }, [account, setPreference]);
 
-  if (!isConfigured) return <SetupNotice />;
   return (
     <Routes>
       <Route path="/i/:token" element={<PublicInvoicePage />} />

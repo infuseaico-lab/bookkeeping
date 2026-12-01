@@ -1,5 +1,7 @@
 import { HttpError, appUrl, handler, json } from './_lib/env';
-import { loadInvoiceDocument, requireUser } from './_lib/supabase';
+import { loadInvoiceDocument } from './_lib/invoices';
+import { asCaller } from './_lib/db';
+import { requireCaller } from './_lib/auth';
 import { renderInvoicePdf } from './_lib/pdf';
 import { sendMail } from './_lib/mailer';
 import { invoiceEmailHtml, invoiceEmailText, type InvoiceEmailView } from './_lib/emailHtml';
@@ -29,7 +31,7 @@ const cleanList = (v: unknown) => (Array.isArray(v) ? v : []).map((s) => String(
  */
 export default handler(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  const { client } = await requireUser(req);
+  const caller = await requireCaller(req);
 
   const body = (await req.json().catch(() => null)) as Body | null;
   if (!body || !UUID_RE.test(body.invoice_id ?? '')) throw new HttpError(400, 'Missing invoice.');
@@ -42,18 +44,18 @@ export default handler(async (req) => {
   if (!subject) throw new HttpError(400, 'Enter a subject.');
   const message = String(body.message ?? '').slice(0, 5000);
 
-  // RLS guarantees the invoice and account belong to the caller.
-  const [{ data: inv, error }, { data: acct, error: acctErr }] = await Promise.all([
-    client.from('invoices').select('id, public_token, status, balance_cents').eq('id', body.invoice_id!).maybeSingle(),
-    client.from('accounts').select('business_name, email, email_from_name, email_reply_to, email_copy_me').maybeSingle(),
-  ]);
-  if (error || acctErr) throw new HttpError(500, (error ?? acctErr)!.message);
-  if (!inv || !acct) throw new HttpError(404, 'Invoice not found.');
+  // Row-level security guarantees the invoice and account belong to the caller.
+  const { inv, acct, doc } = await asCaller(caller, async (db) => {
+    const i = await db.query('select id, public_token, status, balance_cents from public.invoices where id = $1', [body.invoice_id]);
+    const a = await db.query('select business_name, email, email_from_name, email_reply_to, email_copy_me from public.accounts limit 1');
+    const inv = i.rows[0] as { id: string; public_token: string; status: string; balance_cents: number } | undefined;
+    if (!inv || !a.rows[0]) throw new HttpError(404, 'Invoice not found.');
+    return { inv, acct: a.rows[0] as { business_name: string; email: string; email_from_name: string; email_reply_to: string; email_copy_me: boolean }, doc: await loadInvoiceDocument(db, inv.public_token) };
+  });
   if (inv.status === 'void') throw new HttpError(400, 'Void invoices cannot be sent.');
   if (kind === 'reminder' && inv.status === 'draft') throw new HttpError(400, 'Send the invoice before sending a reminder.');
   if (kind === 'reminder' && Number(inv.balance_cents) <= 0) throw new HttpError(400, 'This invoice is paid in full; there is nothing to remind about.');
 
-  const doc = await loadInvoiceDocument(client, inv.public_token);
   const biz = doc.business;
   const link = `${appUrl(req)}/i/${inv.public_token}`;
   const depositLeft = Math.max(0, Number(doc.invoice.deposit_cents ?? 0) - Number(doc.invoice.amount_paid_cents));
@@ -81,14 +83,11 @@ export default handler(async (req) => {
       : undefined,
   });
 
-  const { error: logErr } = await client.from('invoice_emails').insert({ invoice_id: inv.id, kind, to_emails: to, cc_emails: cc, subject });
-  if (logErr) console.error('Failed to log email', logErr);
-
-  // First send moves a draft to Sent; resends keep the original timestamp.
-  if (kind === 'invoice') {
-    const { error: upErr } = await client.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', inv.id).is('sent_at', null);
-    if (upErr) console.error('Failed to mark sent', upErr);
-  }
+  // Log the email, and the first send moves a draft to Sent (resends keep the original time).
+  await asCaller(caller, async (db) => {
+    await db.query('insert into public.invoice_emails (invoice_id, kind, to_emails, cc_emails, subject) values ($1, $2, $3, $4, $5)', [inv.id, kind, to, cc, subject]);
+    if (kind === 'invoice') await db.query('update public.invoices set sent_at = now() where id = $1 and sent_at is null', [inv.id]);
+  }).catch((e) => console.error('Email sent, but logging it failed', e));
 
   return json(200, { ok: true });
 });

@@ -4,7 +4,7 @@ interface PgLikeError {
   details?: string;
 }
 
-/** Turn Supabase/Postgres errors into messages a user can act on. */
+/** Turn API/Postgres errors into messages a user can act on. */
 export function friendlyError(err: unknown): string {
   if (!err) return 'Something went wrong.';
   const e = err as PgLikeError;

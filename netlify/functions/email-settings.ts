@@ -1,5 +1,6 @@
 import { HttpError, handler, json } from './_lib/env';
-import { requireUser } from './_lib/supabase';
+import { asCaller } from './_lib/db';
+import { requireCaller } from './_lib/auth';
 import { emailProvider, sendMail } from './_lib/mailer';
 import { esc } from './_lib/emailHtml';
 
@@ -12,15 +13,16 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export default handler(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  const { client } = await requireUser(req);
+  const caller = await requireCaller(req);
   const body = (await req.json().catch(() => ({}))) as { action?: string; to?: string };
   const { provider, fromAddress } = emailProvider();
 
   if (body.action === 'status') return json(200, { configured: !!provider, provider, from_address: fromAddress });
 
   if (body.action === 'test') {
-    const { data: acct, error } = await client.from('accounts').select('business_name, email, email_from_name, email_reply_to').maybeSingle();
-    if (error || !acct) throw new HttpError(500, error?.message ?? 'Account not found.');
+    const r = await asCaller(caller, (db) => db.query('select business_name, email, email_from_name, email_reply_to from public.accounts limit 1'));
+    const acct = r.rows[0] as { business_name: string; email: string; email_from_name: string; email_reply_to: string } | undefined;
+    if (!acct) throw new HttpError(404, 'Account not found.');
     const to = String(body.to ?? acct.email ?? '').trim();
     if (!EMAIL_RE.test(to)) throw new HttpError(400, 'Add your business email in Settings → Business first, or enter an address to send the test to.');
     const name = acct.email_from_name || acct.business_name || 'SuiteBooks';

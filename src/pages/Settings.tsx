@@ -429,6 +429,7 @@ function InvoiceDefaultsSection() {
 // ---------------------------------------------------------------------------
 
 const MAIL_HOSTS: [string, string, string][] = [
+  ['ImprovMX (your own domain)', 'smtp.improvmx.com', '587'],
   ['Gmail / Google Workspace', 'smtp.gmail.com', '465'],
   ['Outlook / Microsoft 365', 'smtp.office365.com', '587'],
   ['Zoho Mail', 'smtp.zoho.com', '465'],
