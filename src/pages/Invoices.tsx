@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
-import { STATUS_FILTERS, STATUS_META } from '../lib/status';
+import { STATUS_FILTERS, STATUS_GROUPS, STATUS_META, matchesStatusFilter, type StatusGroup } from '../lib/status';
 import type { InvoiceListRow } from '../lib/types';
 import { sanitizeSearch, useClientOptions } from '../lib/useClientOptions';
 import { useFormat } from '../context/AuthContext';
@@ -17,7 +17,9 @@ export default function InvoicesPage() {
   const { toast } = useUI();
   const clients = useClientOptions();
   const [params, setParams] = useSearchParams();
-  const [rows, setRows] = useState<InvoiceListRow[] | null>(null);
+  // Invoices matching client, date and search. The Status filter is applied on top, in the page,
+  // so the summary tiles keep showing the full picture while a tile is selected.
+  const [baseRows, setBaseRows] = useState<InvoiceListRow[] | null>(null);
   const [search, setSearch] = useState(params.get('q') ?? '');
 
   const status = params.get('status') ?? '';
@@ -35,7 +37,6 @@ export default function InvoicesPage() {
   useEffect(() => {
     const handle = setTimeout(async () => {
       let q = supabase.from('invoice_list').select('*').order('issue_date', { ascending: false }).order('created_at', { ascending: false }).limit(1000);
-      if (status) q = q.eq('display_status', status);
       if (clientId) q = q.eq('client_id', clientId);
       if (from) q = q.gte('issue_date', from);
       if (to) q = q.lte('issue_date', to);
@@ -43,23 +44,38 @@ export default function InvoicesPage() {
       if (term) q = q.or(`invoice_number.ilike.*${term}*,client_name.ilike.*${term}*`);
       const { data, error } = await q;
       if (error) toast(friendlyError(error), 'error');
-      setRows((data as InvoiceListRow[]) ?? []);
+      setBaseRows((data as InvoiceListRow[]) ?? []);
     }, 200);
     return () => clearTimeout(handle);
-  }, [status, clientId, from, to, search, toast]);
+  }, [clientId, from, to, search, toast]);
+
+  const rows = useMemo(() => baseRows?.filter((r) => matchesStatusFilter(r, status)) ?? null, [baseRows, status]);
 
   const totals = useMemo(() => {
-    const t = { total: 0, outstanding: 0, overdue: 0, paid: 0 };
-    for (const r of rows ?? []) {
-      if (r.status === 'void') continue;
-      t.paid += Number(r.amount_paid_cents);
-      if (r.status === 'draft') continue;
-      t.total += Number(r.total_cents);
-      t.outstanding += Number(r.balance_cents);
-      if (r.display_status === 'overdue') t.overdue += Number(r.balance_cents);
+    const t = { total: 0, outstanding: 0, overdue: 0, paid: 0, n: { billed: 0, outstanding: 0, overdue: 0, received: 0 } };
+    for (const r of baseRows ?? []) {
+      if (STATUS_GROUPS.received.match(r)) {
+        t.paid += Number(r.amount_paid_cents);
+        t.n.received++;
+      }
+      if (STATUS_GROUPS.billed.match(r)) {
+        t.total += Number(r.total_cents);
+        t.n.billed++;
+      }
+      if (STATUS_GROUPS.outstanding.match(r)) {
+        t.outstanding += Number(r.balance_cents);
+        t.n.outstanding++;
+      }
+      if (r.display_status === 'overdue') {
+        t.overdue += Number(r.balance_cents);
+        t.n.overdue++;
+      }
     }
     return t;
-  }, [rows]);
+  }, [baseRows]);
+
+  const count = (n: number) => `${n} invoice${n === 1 ? '' : 's'}`;
+  const toggleStatus = (v: StatusGroup | 'overdue') => setParam('status', status === v ? '' : v);
 
   const filtersActive = Boolean(status || clientId || from || to || search);
 
@@ -75,10 +91,17 @@ export default function InvoicesPage() {
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SummaryTile label="Invoiced" value={fmt.money(totals.total)} />
-        <SummaryTile label="Outstanding" value={fmt.money(totals.outstanding)} tone="amber" />
-        <SummaryTile label="Overdue" value={fmt.money(totals.overdue)} tone="red" />
-        <SummaryTile label="Paid" value={fmt.money(totals.paid)} tone="green" />
+        <SummaryTile label="Invoiced" value={fmt.money(totals.total)} detail={count(totals.n.billed)} active={status === 'billed'} onClick={() => toggleStatus('billed')} />
+        <SummaryTile
+          label="Outstanding"
+          value={fmt.money(totals.outstanding)}
+          tone="amber"
+          detail={count(totals.n.outstanding)}
+          active={status === 'outstanding'}
+          onClick={() => toggleStatus('outstanding')}
+        />
+        <SummaryTile label="Overdue" value={fmt.money(totals.overdue)} tone="red" detail={count(totals.n.overdue)} active={status === 'overdue'} onClick={() => toggleStatus('overdue')} />
+        <SummaryTile label="Paid" value={fmt.money(totals.paid)} tone="green" detail={count(totals.n.received)} active={status === 'received'} onClick={() => toggleStatus('received')} />
       </div>
 
       <Card>
@@ -108,11 +131,20 @@ export default function InvoicesPage() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <FilterSelect label="Status" value={status} onChange={(v) => setParam('status', v)}>
               <option value="">All statuses</option>
-              {STATUS_FILTERS.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_META[s].label}
-                </option>
-              ))}
+              <optgroup label="Totals">
+                {(Object.keys(STATUS_GROUPS) as StatusGroup[]).map((g) => (
+                  <option key={g} value={g}>
+                    {STATUS_GROUPS[g].label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Status">
+                {STATUS_FILTERS.map((s) => (
+                  <option key={s} value={s}>
+                    {STATUS_META[s].label}
+                  </option>
+                ))}
+              </optgroup>
             </FilterSelect>
             <ClientFilter clients={clients} value={clientId} onChange={(v) => setParam('client', v)} />
             <FilterDate label="Issued from" value={from} onChange={(v) => setParam('from', v)} />

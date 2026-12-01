@@ -37,14 +37,45 @@ export function ClientFilter({ clients, value, onChange }: { clients: ClientOpti
   );
 }
 
-export function SummaryTile({ label, value, tone }: { label: string; value: string; tone?: 'red' | 'green' | 'amber' }) {
+export function SummaryTile({
+  label,
+  value,
+  tone,
+  detail,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  tone?: 'red' | 'green' | 'amber';
+  detail?: string;
+  active?: boolean;
+  /** When given, the tile is a toggle button (e.g. to filter a list). */
+  onClick?: () => void;
+}) {
   const color = tone === 'red' ? 'text-rose-700' : tone === 'green' ? 'text-emerald-700' : tone === 'amber' ? 'text-amber-700' : 'text-ink-900';
   const bar = tone === 'red' ? 'bg-rose-500' : tone === 'green' ? 'bg-emerald-500' : tone === 'amber' ? 'bg-amber-400' : 'bg-brand-400';
-  return (
-    <div className="relative overflow-hidden rounded-2xl bg-surface px-5 py-4 ring-1 ring-ink-900/[0.07]">
+  const body = (
+    <>
       <span className={`absolute inset-y-4 left-0 w-1 rounded-r-full ${bar}`} aria-hidden />
-      <p className="text-[13px] font-medium text-slate-500">{label}</p>
-      <p className={`figure-condensed mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.01em] sm:text-[30px] ${color}`}>{value}</p>
-    </div>
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium text-slate-500">{label}</span>
+        {active && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">Showing</span>}
+      </span>
+      <span className={`figure-condensed mt-1.5 block text-[26px] font-semibold leading-none tracking-[-0.01em] sm:text-[30px] ${color}`}>{value}</span>
+      {detail && <span className="mt-1.5 block text-xs text-slate-500">{detail}</span>}
+    </>
+  );
+  const base = 'relative block w-full overflow-hidden rounded-2xl bg-surface px-5 py-4 text-left';
+  if (!onClick) return <div className={`${base} ring-1 ring-ink-900/[0.07]`}>{body}</div>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={!!active}
+      className={`${base} transition-shadow ${active ? 'ring-2 ring-brand-600' : 'ring-1 ring-ink-900/[0.07] hover:ring-slate-300'}`}
+    >
+      {body}
+    </button>
   );
 }

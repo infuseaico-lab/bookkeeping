@@ -29,3 +29,24 @@ export function formatAddress(a: {
   const cityLine = [a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return [a.address_line1, a.address_line2, cityLine, a.country].filter((x): x is string => Boolean(x && x.trim()));
 }
+
+/**
+ * Filters behind the invoice summary tiles. Each matches exactly the invoices its tile adds up,
+ * so clicking a tile lists the invoices behind its figure.
+ */
+export const STATUS_GROUPS = {
+  billed: { label: 'Invoiced (sent, not void)', match: (r: { status: string }) => r.status !== 'draft' && r.status !== 'void' },
+  outstanding: {
+    label: 'Outstanding (unpaid balance)',
+    match: (r: { status: string; balance_cents: number }) => ['sent', 'viewed', 'partial'].includes(r.status) && Number(r.balance_cents) > 0,
+  },
+  received: { label: 'With payments received', match: (r: { status: string; amount_paid_cents: number }) => r.status !== 'void' && Number(r.amount_paid_cents) > 0 },
+} as const;
+export type StatusGroup = keyof typeof STATUS_GROUPS;
+
+/** True when a row passes the Status filter, which is either a status group or a single status. */
+export function matchesStatusFilter(r: { status: string; display_status: string; balance_cents: number; amount_paid_cents: number }, filter: string): boolean {
+  if (!filter) return true;
+  if (filter in STATUS_GROUPS) return STATUS_GROUPS[filter as StatusGroup].match(r);
+  return r.display_status === filter;
+}

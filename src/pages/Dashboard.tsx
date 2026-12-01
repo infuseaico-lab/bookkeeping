@@ -112,7 +112,7 @@ export default function DashboardPage() {
               <h2 id="owed-heading" className="text-[15px] font-semibold text-ink-900">
                 Owed to you
               </h2>
-              <Link to="/invoices" className="text-sm font-semibold text-brand-600 hover:text-brand-700">
+              <Link to="/invoices?status=outstanding" className="text-sm font-semibold text-brand-600 hover:text-brand-700">
                 Open invoices
               </Link>
             </div>
@@ -203,7 +203,7 @@ function AgingColumns({ buckets, money }: { buckets: (typeof AGING[number] & { c
           return (
             <Link
               key={b.key}
-              to={b.key === 'current' ? '/invoices' : '/invoices?status=overdue'}
+              to={b.key === 'current' ? '/invoices?status=outstanding' : '/invoices?status=overdue'}
               className="group flex min-w-0 flex-col rounded-xl p-1.5 -m-1.5 hover:bg-paper focus-visible:bg-paper"
               aria-label={`${b.label}: ${money(b.cents)}, ${b.count} invoice${b.count === 1 ? '' : 's'}`}
             >
