@@ -40,7 +40,7 @@ export default function BarChart({ data, format, formatAxis }: { data: BarDatum[
         <div className="relative flex-1">
           {/* gridlines */}
           {ticks.map((t) => (
-            <div key={t} className={`absolute inset-x-0 border-t ${t === 0 ? 'border-slate-300' : 'border-slate-100'}`} style={{ bottom: `${(t / top) * 100}%` }} />
+            <div key={t} className={`absolute inset-x-0 border-t ${t === 0 ? 'border-slate-300' : 'border-dashed border-slate-200/80'}`} style={{ bottom: `${(t / top) * 100}%` }} />
           ))}
           {/* bars: 2px gap between columns, 4px rounded data-end, anchored to baseline */}
           <div className="absolute inset-0 flex items-end gap-[2px]">
@@ -53,13 +53,15 @@ export default function BarChart({ data, format, formatAxis }: { data: BarDatum[
                 onTouchStart={() => setHover(i)}
               >
                 <div
-                  className={`w-full max-w-[28px] rounded-t-[4px] transition-colors ${hover === i ? 'bg-brand-700' : 'bg-brand-500'}`}
+                  className={`w-full max-w-[28px] rounded-t-[4px] transition-colors ${
+                    hover === i ? 'bg-brand-700' : i === data.length - 1 ? 'bg-brand-600' : 'bg-brand-200'
+                  }`}
                   style={{ height: d.value > 0 ? `max(${(d.value / top) * 100}%, 2px)` : 0 }}
                 />
                 {hover === i && (
-                  <div className="pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow-lg" style={{ bottom: `${(d.value / top) * 100}%` }}>
+                  <div className="pointer-events-none absolute bottom-full z-10 mb-1.5 whitespace-nowrap rounded-lg bg-ink-900 px-3 py-2 text-xs text-white shadow-lift" style={{ bottom: `${(d.value / top) * 100}%` }}>
                     <div className="text-slate-300">{d.fullLabel}</div>
-                    <div className="font-semibold tabular-nums">{format(d.value)}</div>
+                    <div className="num text-sm font-semibold">{format(d.value)}</div>
                   </div>
                 )}
               </div>

@@ -7,18 +7,45 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12">
-      <div className="mx-auto w-full max-w-sm">
-        <div className="mb-8 flex items-center justify-center gap-2.5">
-          <LogoMark className="h-10 w-10" />
-          <span className="text-2xl font-semibold tracking-tight">Ledgerly</span>
+    <div className="grid min-h-screen bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <aside className="relative hidden overflow-hidden bg-ink-900 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="flex items-center gap-2.5">
+          <LogoMark className="h-9 w-9" />
+          <span className="text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
         </div>
-        <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
-          <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-          <div className="mt-6">{children}</div>
+        <div className="max-w-md">
+          <p className="text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">Send the invoice. See who owes what. Get paid.</p>
+          <p className="mt-4 text-[17px] leading-relaxed text-slate-400">Clients, invoices and payments for small businesses, without the accounting software.</p>
+          {/* A small, static picture of the dashboard's receivables view. */}
+          <div className="mt-10 rounded-2xl bg-white/[0.05] p-6 ring-1 ring-white/10" aria-hidden>
+            <p className="text-sm text-slate-400">Owed to you</p>
+            <p className="figure-condensed mt-1 text-5xl font-semibold">$18,240.00</p>
+            <div className="mt-5 flex h-2.5 gap-[3px]">
+              <div className="rounded-full bg-brand-400" style={{ flexGrow: 11 }} />
+              <div className="rounded-full bg-amber-400" style={{ flexGrow: 4 }} />
+              <div className="rounded-full bg-orange-500" style={{ flexGrow: 2 }} />
+              <div className="rounded-full bg-rose-500" style={{ flexGrow: 1 }} />
+            </div>
+            <div className="mt-3 flex justify-between text-xs text-slate-500">
+              <span>Not yet due</span>
+              <span>Over 60 days late</span>
+            </div>
+          </div>
         </div>
-        <p className="mt-6 text-center text-sm text-slate-600">{footer}</p>
+        <div aria-hidden />
+      </aside>
+
+      <div className="flex flex-col justify-center px-4 py-12 sm:px-8">
+        <div className="mx-auto w-full max-w-sm">
+          <div className="mb-10 flex items-center gap-2.5 lg:hidden">
+            <LogoMark className="h-9 w-9" />
+            <span className="text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
+          </div>
+          <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">{title}</h1>
+          <p className="mt-2 text-[15px] text-slate-500">{subtitle}</p>
+          <div className="mt-8">{children}</div>
+          <p className="mt-8 text-sm text-slate-600">{footer}</p>
+        </div>
       </div>
     </div>
   );
@@ -52,11 +79,11 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Sign in"
-      subtitle="Welcome back. Sign in to manage your invoices."
+      subtitle="Welcome back. Sign in to your invoices."
       footer={
         <>
           New here?{' '}
-          <Link to="/signup" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/signup" className="font-semibold text-brand-600 hover:text-brand-700">
             Create an account
           </Link>
         </>
@@ -116,11 +143,11 @@ export function SignupPage() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Start sending professional invoices in minutes."
+      subtitle="Set up your business and send your first invoice."
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-brand-600 hover:text-brand-700">
+          <Link to="/login" className="font-semibold text-brand-600 hover:text-brand-700">
             Sign in
           </Link>
         </>

@@ -1,13 +1,13 @@
 import type { DisplayStatus } from './types';
 
-export const STATUS_META: Record<DisplayStatus, { label: string; className: string }> = {
-  draft: { label: 'Draft', className: 'bg-slate-100 text-slate-700 ring-slate-200' },
-  sent: { label: 'Sent', className: 'bg-sky-50 text-sky-700 ring-sky-200' },
-  viewed: { label: 'Viewed', className: 'bg-violet-50 text-violet-700 ring-violet-200' },
-  partial: { label: 'Partially Paid', className: 'bg-amber-50 text-amber-800 ring-amber-200' },
-  paid: { label: 'Paid', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
-  overdue: { label: 'Overdue', className: 'bg-rose-50 text-rose-700 ring-rose-200' },
-  void: { label: 'Void', className: 'bg-slate-100 text-slate-500 ring-slate-200 line-through' },
+export const STATUS_META: Record<DisplayStatus, { label: string; className: string; dot: string }> = {
+  draft: { label: 'Draft', className: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
+  sent: { label: 'Sent', className: 'bg-brand-50 text-brand-700', dot: 'bg-brand-500' },
+  viewed: { label: 'Viewed', className: 'bg-violet-50 text-violet-700', dot: 'bg-violet-500' },
+  partial: { label: 'Partially paid', className: 'bg-amber-50 text-amber-800', dot: 'bg-amber-500' },
+  paid: { label: 'Paid', className: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
+  overdue: { label: 'Overdue', className: 'bg-rose-50 text-rose-700', dot: 'bg-rose-500' },
+  void: { label: 'Void', className: 'bg-slate-100 text-slate-400 line-through', dot: 'bg-slate-300' },
 };
 
 export const STATUS_FILTERS: DisplayStatus[] = ['draft', 'sent', 'viewed', 'partial', 'paid', 'overdue', 'void'];

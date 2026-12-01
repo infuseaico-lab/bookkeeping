@@ -367,7 +367,7 @@ function InvoiceEditorPage() {
           <div className="border-b border-slate-100 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-slate-900">Line items</h2>
           </div>
-          <div className="hidden grid-cols-[1fr_90px_120px_150px_110px_72px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid">
+          <div className="hidden grid-cols-[1fr_90px_120px_150px_110px_72px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[13px] font-medium text-slate-500 md:grid">
             <span>Description</span>
             <span>Qty</span>
             <span>Rate</span>

@@ -386,7 +386,7 @@ function ClientPreviewTable({ previews, importAnyway, setImportAnyway }: { previ
     <div className="max-h-[480px] overflow-auto">
       <table className="min-w-full divide-y divide-slate-100 text-sm">
         <thead className="sticky top-0 bg-slate-50">
-          <tr className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr className="text-left text-[13px] font-medium text-slate-500">
             <th className="px-4 py-2">Row</th>
             <th className="px-4 py-2">Client</th>
             <th className="hidden px-4 py-2 md:table-cell">Email</th>
@@ -440,7 +440,7 @@ function InvoicePreviewTable({ previews, money, date }: { previews: InvoicePrevi
     <div className="max-h-[480px] overflow-auto">
       <table className="min-w-full divide-y divide-slate-100 text-sm">
         <thead className="sticky top-0 bg-slate-50">
-          <tr className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr className="text-left text-[13px] font-medium text-slate-500">
             <th className="px-4 py-2">Invoice</th>
             <th className="px-4 py-2">Client</th>
             <th className="hidden px-4 py-2 md:table-cell">Issued</th>

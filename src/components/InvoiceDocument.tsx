@@ -13,7 +13,9 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
   const hasTax = items.some((i) => Number(i.tax_rate) > 0);
 
   return (
-    <div className="rounded-xl bg-white p-6 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200 sm:p-10">
+    <div className="overflow-hidden rounded-2xl bg-white text-sm text-slate-700 ring-1 ring-ink-900/[0.07]">
+      <div className="h-1.5 bg-brand-600" aria-hidden />
+      <div className="p-6 sm:p-10">
       <div className="flex flex-col-reverse justify-between gap-6 sm:flex-row">
         <div>
           {biz.logo_url ? <img src={biz.logo_url} alt={biz.business_name} className="mb-3 max-h-16 max-w-[200px] object-contain" /> : null}
@@ -26,8 +28,8 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           {biz.tax_id && <p className="mt-1 text-xs text-slate-500">Tax ID: {biz.tax_id}</p>}
         </div>
         <div className="sm:text-right">
-          <p className="text-3xl font-light tracking-tight text-slate-900">Invoice</p>
-          <p className="mt-1 font-medium text-slate-900">{inv.invoice_number}</p>
+          <p className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-ink-900">Invoice</p>
+          <p className="num mt-2 text-[15px] font-medium text-slate-500">{inv.invoice_number}</p>
           <div className="mt-2">
             <StatusBadge status={data.display_status} />
           </div>
@@ -36,7 +38,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
 
       <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Billed to</p>
+          <p className="text-[13px] font-medium text-slate-500">Billed to</p>
           <p className="mt-1 font-medium text-slate-900">{clientName}</p>
           {client.company_name && contact && <p>{contact}</p>}
           {formatAddress(client).map((l) => (
@@ -50,15 +52,15 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           {inv.po_number && <Meta label="PO / Reference" value={inv.po_number} />}
         </div>
         <div className="sm:text-right">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Amount due</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{inv.status === 'void' ? money(0) : money(inv.balance_cents)}</p>
+          <p className="text-[13px] font-medium text-slate-500">Amount due</p>
+          <p className="figure-condensed mt-1 text-[40px] font-semibold leading-none text-ink-900">{inv.status === 'void' ? money(0) : money(inv.balance_cents)}</p>
         </div>
       </div>
 
       <div className="-mx-6 mt-8 overflow-x-auto sm:mx-0">
         <table className="min-w-full">
           <thead>
-            <tr className="border-b-2 border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <tr className="border-b-2 border-slate-200 text-[13px] font-medium text-slate-500">
               <th className="px-6 py-2 text-left sm:pl-0">Description</th>
               <th className="px-3 py-2 text-right">Qty</th>
               <th className="px-3 py-2 text-right">Rate</th>
@@ -91,7 +93,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
             <TotalRow label="Total" value={money(inv.total_cents)} strong />
           </div>
           {Number(inv.amount_paid_cents) > 0 && <TotalRow label="Amount paid" value={`−${money(inv.amount_paid_cents)}`} />}
-          <div className="rounded-lg bg-slate-50 px-3 py-2">
+          <div className="rounded-xl bg-brand-50 px-3 py-2.5 text-brand-900">
             <TotalRow label="Balance due" value={inv.status === 'void' ? money(0) : money(inv.balance_cents)} strong />
           </div>
         </dl>
@@ -99,7 +101,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
 
       {payments.length > 0 && (
         <div className="mt-8">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Payments received</p>
+          <p className="text-[13px] font-medium text-slate-500">Payments received</p>
           <ul className="mt-2 divide-y divide-slate-100">
             {payments.map((p, i) => (
               <li key={i} className="flex justify-between py-1.5">
@@ -117,18 +119,19 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
         <div className="mt-8 grid gap-6 border-t border-slate-100 pt-6 sm:grid-cols-2">
           {inv.notes && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Notes</p>
+              <p className="text-[13px] font-medium text-slate-500">Notes</p>
               <p className="mt-1 whitespace-pre-wrap">{inv.notes}</p>
             </div>
           )}
           {inv.terms && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Terms</p>
+              <p className="text-[13px] font-medium text-slate-500">Terms</p>
               <p className="mt-1 whitespace-pre-wrap">{inv.terms}</p>
             </div>
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -136,7 +139,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
 function Meta({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-[13px] font-medium text-slate-500">{label}</p>
       <p className="text-slate-900">{value}</p>
     </div>
   );

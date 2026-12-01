@@ -88,8 +88,8 @@ export default function ClientsPage() {
           )
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100">
-              <thead className="bg-slate-50/60">
+            <table className="min-w-full">
+              <thead className="border-y border-ink-900/[0.06] bg-paper/70">
                 <tr>
                   <SortHeader label="Client" active={key === 'name'} dir={dir} onClick={() => toggle('name')} />
                   <SortHeader label="Invoiced" align="right" className="hidden md:table-cell" active={key === 'invoiced'} dir={dir} onClick={() => toggle('invoiced')} />
@@ -101,7 +101,7 @@ export default function ClientsPage() {
                 {sorted.map((c) => {
                   const contact = `${c.first_name} ${c.last_name}`.trim();
                   return (
-                    <tr key={c.id} onClick={() => navigate(`/clients/${c.id}`)} className="cursor-pointer hover:bg-slate-50">
+                    <tr key={c.id} onClick={() => navigate(`/clients/${c.id}`)} className="cursor-pointer transition-colors hover:bg-brand-50/50">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-slate-900">{c.display_name}</span>

@@ -7,10 +7,41 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply text-slate-900 antialiased;
+    @apply bg-paper text-ink-900 antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-ink-900;
   }
   input[type='date'] {
-    min-height: 2.25rem;
+    min-height: 2.5rem;
+  }
+  :focus-visible {
+    outline: 2px solid theme('colors.brand.500');
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Condensed width for big money figures (Instrument Sans has a width axis). */
+  .figure-condensed {
+    font-stretch: 78%;
+    font-variation-settings: 'wdth' 78;
+    font-variant-numeric: tabular-nums;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

@@ -167,8 +167,8 @@ export default function ClientDetailPage() {
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'green' | 'amber' }) {
   return (
     <Card className="px-5 py-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone === 'green' ? 'text-emerald-700' : tone === 'amber' ? 'text-amber-700' : 'text-slate-900'}`}>{value}</p>
+      <p className="text-[13px] font-medium text-slate-500">{label}</p>
+      <p className={`figure-condensed mt-1.5 text-[30px] font-semibold leading-none ${tone === 'green' ? 'text-emerald-700' : tone === 'amber' ? 'text-amber-700' : 'text-ink-900'}`}>{value}</p>
     </Card>
   );
 }

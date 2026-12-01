@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
 import type { InvoiceDocumentData, InvoiceListRow, Payment } from '../lib/types';
@@ -143,10 +143,13 @@ export default function InvoiceDetailPage() {
           </span>
         }
         subtitle={
-          <>
-            {inv.client_name} · Due {fmt.date(inv.due_date)}
-            {inv.viewed_at && <> · Viewed {fmt.date(toISODate(new Date(inv.viewed_at)))}</>}
-          </>
+          <span className="flex flex-wrap gap-x-5 gap-y-1">
+            <Link to={`/clients/${inv.client_id}`} className="font-medium text-ink-800 hover:text-brand-600">
+              {inv.client_name}
+            </Link>
+            <span>Due {fmt.date(inv.due_date)}</span>
+            {inv.viewed_at && <span>Viewed by client {fmt.date(toISODate(new Date(inv.viewed_at)))}</span>}
+          </span>
         }
         actions={
           <>

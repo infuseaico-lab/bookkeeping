@@ -9,10 +9,10 @@ export function cx(...classes: (string | false | null | undefined)[]): string {
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm disabled:bg-brand-600/60',
-  secondary: 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 shadow-sm',
-  danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm disabled:bg-rose-600/60',
-  ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(30,36,119,0.3)] disabled:bg-brand-600/60',
+  secondary: 'bg-white text-ink-800 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-slate-300 active:bg-slate-100',
+  danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] disabled:bg-rose-600/60',
+  ghost: 'text-slate-600 hover:bg-ink-900/5 hover:text-ink-900',
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -27,8 +27,8 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
       type={type}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60',
-        size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+        size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2.5 text-sm',
         VARIANTS[variant],
         className,
       )}
@@ -45,7 +45,7 @@ export function ButtonLink({ to, variant = 'primary', className, children }: { t
     <Link
       to={to}
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
         VARIANTS[variant],
         className,
       )}
@@ -56,13 +56,13 @@ export function ButtonLink({ to, variant = 'primary', className, children }: { t
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx('rounded-xl bg-white shadow-sm ring-1 ring-slate-200', className)}>{children}</div>;
+  return <div className={cx('rounded-2xl bg-white ring-1 ring-ink-900/[0.07]', className)}>{children}</div>;
 }
 
 export function CardHeader({ title, action }: { title: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
-      <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+    <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
+      <h2 className="text-[15px] font-semibold text-ink-900">{title}</h2>
       {action}
     </div>
   );
@@ -70,16 +70,16 @@ export function CardHeader({ title, action }: { title: ReactNode; action?: React
 
 export function PageHeader({ title, subtitle, actions, back }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
   return (
-    <div className="mb-6">
+    <div className="mb-7">
       {back && (
-        <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <Link to={back.to} className="-ml-1 mb-3 inline-flex items-center gap-1 rounded-md px-1 text-sm font-medium text-slate-500 hover:text-ink-900">
           <Icon name="chevron-left" className="h-4 w-4" /> {back.label}
         </Link>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
-          {subtitle && <div className="mt-1 text-sm text-slate-500">{subtitle}</div>}
+          <h1 className="truncate text-[28px] font-semibold leading-tight tracking-[-0.02em] text-ink-900 sm:text-[32px]">{title}</h1>
+          {subtitle && <div className="mt-1.5 text-[15px] text-slate-500">{subtitle}</div>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -107,7 +107,10 @@ export function PageLoader() {
 export function EmptyState({ title, message, action }: { title: string; message?: string; action?: ReactNode }) {
   return (
     <div className="px-6 py-14 text-center">
-      <p className="text-sm font-semibold text-slate-900">{title}</p>
+      <div className="mx-auto mb-3 h-10 w-10 rounded-xl bg-brand-50 p-2 text-brand-600">
+        <Icon name="invoices" className="h-6 w-6" />
+      </div>
+      <p className="text-[15px] font-semibold text-ink-900">{title}</p>
       {message && <p className="mt-1 text-sm text-slate-500">{message}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -117,7 +120,8 @@ export function EmptyState({ title, message, action }: { title: string; message?
 export function StatusBadge({ status }: { status: DisplayStatus }) {
   const meta = STATUS_META[status] ?? STATUS_META.draft;
   return (
-    <span className={cx('inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset', meta.className)}>
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold', meta.className)}>
+      <span className={cx('h-1.5 w-1.5 rounded-full', meta.dot)} aria-hidden />
       {meta.label}
     </span>
   );
@@ -128,8 +132,8 @@ export function StatusBadge({ status }: { status: DisplayStatus }) {
 // ---------------------------------------------------------------------------
 
 const controlBase =
-  'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ring-1 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-inset disabled:bg-slate-50 disabled:text-slate-500';
-const controlRing = (error?: string) => (error ? 'ring-rose-400 focus:ring-rose-500' : 'ring-slate-300 focus:ring-brand-500');
+  'block w-full rounded-[10px] border-0 bg-white px-3 py-2.5 text-sm text-ink-900 ring-1 ring-inset placeholder:text-slate-400 transition-shadow focus:outline-none focus:ring-2 focus:ring-inset disabled:bg-slate-50 disabled:text-slate-500';
+const controlRing = (error?: string) => (error ? 'ring-rose-400 focus:ring-rose-500' : 'ring-slate-200 hover:ring-slate-300 focus:ring-brand-500');
 
 interface FieldProps {
   label?: ReactNode;
@@ -146,7 +150,7 @@ export function Field({ label, error, hint, required, className, children }: Fie
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={id} className="mb-1 block text-sm font-medium text-slate-700">
+        <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink-700">
           {label}
           {required && <span className="text-rose-500"> *</span>}
         </label>
@@ -211,7 +215,7 @@ export function Textarea({ label, error, hint, wrapperClassName, className, requ
 export function FormError({ message }: { message?: string | null }) {
   if (!message) return null;
   return (
-    <div role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700 ring-1 ring-inset ring-rose-200">
+    <div role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 ring-1 ring-inset ring-rose-200">
       {message}
     </div>
   );
@@ -237,15 +241,15 @@ export function Modal({ open, onClose, title, children, size = 'md' }: { open: b
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
+      <div className="absolute inset-0 bg-ink-900/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
         className={cx(
-          'relative max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6',
+          'relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-7',
           size === 'sm' ? 'sm:max-w-md' : size === 'lg' ? 'sm:max-w-3xl' : 'sm:max-w-xl',
         )}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.01em] text-ink-900">{title}</h2>
           <button onClick={onClose} className="-m-1 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Close">
             <Icon name="x" className="h-5 w-5" />
           </button>
@@ -340,9 +344,11 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS
 export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#1f5ad6" />
-      <path d="M10 8h8l4 4v12H10z" fill="#fff" />
-      <path d="M13 16h6M13 19h6M13 22h4" stroke="#1f5ad6" strokeWidth="1.6" strokeLinecap="round" />
+      <rect width="32" height="32" rx="9" fill="#3D4BF0" />
+      <path d="M9 22.5h14" stroke="#fff" strokeOpacity=".45" strokeWidth="2" strokeLinecap="round" />
+      <path d="M9 17.5h9" stroke="#fff" strokeOpacity=".7" strokeWidth="2" strokeLinecap="round" />
+      <path d="M9 12.5h5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="22" cy="12.5" r="3" fill="#fff" />
     </svg>
   );
 }
