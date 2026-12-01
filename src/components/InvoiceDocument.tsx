@@ -2,7 +2,7 @@ import type { InvoiceDocumentData } from '../lib/types';
 import { formatAddress, clientDisplayName } from '../lib/status';
 import { formatDate, formatMoney, methodLabel } from '../../shared/format';
 import { StatusBadge } from './ui';
-import { amountDueNow } from '../../shared/calc';
+import { amountDueNow, taxSummary } from '../../shared/calc';
 
 /** The invoice as the client sees it. Used by the invoice detail page and the public page. */
 export default function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
@@ -15,7 +15,20 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
   const date = (d: string) => formatDate(d, biz.date_format);
   const clientName = clientDisplayName(client);
   const contact = `${client.first_name} ${client.last_name}`.trim();
-  const hasTax = items.some((i) => Number(i.tax_rate) > 0);
+  const hasTax = items.some((i) => Number(i.tax_rate) > 0 || Number(i.tax2_rate ?? 0) > 0);
+  const lineTaxLabel = (it: (typeof items)[number]) =>
+    [
+      [it.tax_name, it.tax_rate],
+      [it.tax2_name, it.tax2_rate],
+    ]
+      .filter(([, r]) => Number(r) > 0)
+      .map(([n, r]) => `${n} ${Number(r)}%`)
+      .join(', ') || '—';
+  const taxes = taxSummary(
+    items,
+    items.map((i) => Number(i.tax_cents)),
+    items.map((i) => Number(i.tax2_cents ?? 0)),
+  );
 
   return (
     <div data-app-theme="light" className="overflow-hidden rounded-2xl bg-surface text-sm text-slate-700 ring-1 ring-ink-900/[0.07] [color-scheme:light]">
@@ -30,7 +43,6 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           ))}
           {biz.phone && <p>{biz.phone}</p>}
           {biz.email && <p>{biz.email}</p>}
-          {biz.tax_id && <p className="mt-1 text-xs text-slate-500">Tax ID: {biz.tax_id}</p>}
         </div>
         <div className="sm:text-right">
           <p className="text-[34px] font-semibold leading-none tracking-[-0.03em] text-ink-900">Invoice</p>
@@ -83,7 +95,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">{Number(it.quantity)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(it.rate_cents)}</td>
-                {hasTax && <td className="hidden px-3 py-3 text-right text-slate-500 sm:table-cell">{Number(it.tax_rate) > 0 ? `${it.tax_name} ${Number(it.tax_rate)}%` : '—'}</td>}
+                {hasTax && <td className="hidden px-3 py-3 text-right text-slate-500 sm:table-cell">{lineTaxLabel(it)}</td>}
                 <td className="px-6 py-3 text-right tabular-nums text-slate-900 sm:pr-0">{money(it.line_total_cents)}</td>
               </tr>
             ))}
@@ -97,7 +109,9 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           {Number(inv.discount_cents) > 0 && (
             <TotalRow label={inv.discount_type === 'percent' ? `Discount (${Number(inv.discount_percent)}%)` : 'Discount'} value={`−${money(inv.discount_cents)}`} />
           )}
-          {Number(inv.tax_cents) > 0 && <TotalRow label="Tax" value={money(inv.tax_cents)} />}
+          {taxes.map((t) => (
+            <TotalRow key={`${t.name}|${t.rate}`} label={`${t.name} (${t.rate}%)${t.number ? ` · No. ${t.number}` : ''}`} value={money(t.cents)} />
+          ))}
           <div className="border-t border-slate-200 pt-1.5">
             <TotalRow label="Total" value={money(inv.total_cents)} strong />
           </div>

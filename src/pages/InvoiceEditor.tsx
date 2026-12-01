@@ -7,7 +7,8 @@ import { dueDateForTerms, todayISO } from '../lib/dates';
 import { clientDisplayName } from '../lib/status';
 import type { Client, Invoice, InvoiceItem, PaymentTerms, SavedItem, TaxRate } from '../lib/types';
 import ItemPicker from '../components/ItemPicker';
-import { calcInvoice, depositAmount, type DepositType, type DiscountType } from '../../shared/calc';
+import TaxPopover, { type LineTax } from '../components/TaxPopover';
+import { calcInvoice, depositAmount, taxSummary, type DepositType, type DiscountType } from '../../shared/calc';
 import { PAYMENT_TERMS } from '../../shared/format';
 import { useAccount, useAuth, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
@@ -20,9 +21,8 @@ interface LineDraft {
   description: string;
   quantity: string;
   rate: string;
-  /** '' = no tax, a tax_rates.id, or 'snapshot' to keep the tax stored on the invoice */
-  taxKey: string;
-  snapshot?: { name: string; rate: number };
+  /** Up to two taxes, each a copy of name, rate and number */
+  taxes: LineTax[];
 }
 
 interface FormState {
@@ -46,7 +46,7 @@ type Errors = Partial<Record<keyof FormState | 'items', string>> & { lines?: Rec
 
 let keySeq = 0;
 const newKey = () => `l${++keySeq}`;
-const blankLine = (): LineDraft => ({ key: newKey(), name: '', description: '', quantity: '1', rate: '', taxKey: '' });
+const blankLine = (): LineDraft => ({ key: newKey(), name: '', description: '', quantity: '1', rate: '', taxes: [] });
 
 /** Remount on every navigation so /invoices/new?from=… always starts fresh. */
 export default function InvoiceEditorRoute() {
@@ -85,6 +85,7 @@ function InvoiceEditorPage() {
   const [lines, setLines] = useState<LineDraft[]>([blankLine()]);
   const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
   const [dragKey, setDragKey] = useState<string | null>(null);
+  const [taxFor, setTaxFor] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -99,12 +100,12 @@ function InvoiceEditorPage() {
       const sourceId = id ?? params.get('from');
       supabase
         .from('items')
-        .select('id, name, description, rate_cents, tax_rate_id')
+        .select('id, name, description, rate_cents, tax_rate_id, tax2_rate_id')
         .order('name')
         .then(({ data }) => setSavedItems(((data as SavedItem[]) ?? []).map((x) => ({ ...x, rate_cents: Number(x.rate_cents) }))));
       const [c, t, inv, items] = await Promise.all([
         supabase.from('clients').select('*').order('company_name').order('last_name'),
-        supabase.from('tax_rates').select('id,name,rate').order('name'),
+        supabase.from('tax_rates').select('id, name, rate, number').order('name'),
         sourceId ? supabase.from('invoices').select('*').eq('id', sourceId).maybeSingle() : Promise.resolve({ data: null, error: null }),
         sourceId ? supabase.from('invoice_items').select('*').eq('invoice_id', sourceId).order('position') : Promise.resolve({ data: [], error: null }),
       ]);
@@ -139,19 +140,17 @@ function InvoiceEditorPage() {
         const srcItems = (items.data as InvoiceItem[]) ?? [];
         if (srcItems.length) {
           setLines(
-            srcItems.map((it) => {
-              const rate = Number(it.tax_rate);
-              const match = it.tax_rate_id ? rates.find((r) => r.id === it.tax_rate_id && r.rate === rate) : undefined;
-              return {
-                key: newKey(),
-                name: it.name,
-                description: it.description,
-                quantity: String(Number(it.quantity)),
-                rate: centsToInput(Number(it.rate_cents)),
-                taxKey: match ? match.id : rate > 0 ? 'snapshot' : '',
-                snapshot: rate > 0 && !match ? { name: it.tax_name || 'Tax', rate } : undefined,
-              };
-            }),
+            srcItems.map((it) => ({
+              key: newKey(),
+              name: it.name,
+              description: it.description,
+              quantity: String(Number(it.quantity)),
+              rate: centsToInput(Number(it.rate_cents)),
+              taxes: [
+                { rateId: it.tax_rate_id, name: it.tax_name || 'Tax', rate: Number(it.tax_rate), number: it.tax_number ?? '' },
+                { rateId: it.tax2_rate_id, name: it.tax2_name || 'Tax', rate: Number(it.tax2_rate ?? 0), number: it.tax2_number ?? '' },
+              ].filter((t) => t.rate > 0),
+            })),
           );
         }
       }
@@ -163,16 +162,21 @@ function InvoiceEditorPage() {
   const parsed = useMemo(
     () =>
       lines.map((l) => {
-        const tax = l.taxKey === 'snapshot' ? l.snapshot : taxRates.find((r) => r.id === l.taxKey);
+        const [t1, t2] = l.taxes;
         return {
           quantity: parseDecimal(l.quantity) ?? 0,
           rate_cents: parseMoney(l.rate) ?? 0,
-          tax_rate: tax?.rate ?? 0,
-          tax_name: tax?.name ?? '',
-          tax_rate_id: l.taxKey && l.taxKey !== 'snapshot' ? l.taxKey : null,
+          tax_rate_id: t1?.rateId ?? null,
+          tax_name: t1?.name ?? '',
+          tax_rate: t1?.rate ?? 0,
+          tax_number: t1?.number ?? '',
+          tax2_rate_id: t2?.rateId ?? null,
+          tax2_name: t2?.name ?? '',
+          tax2_rate: t2?.rate ?? 0,
+          tax2_number: t2?.number ?? '',
         };
       }),
-    [lines, taxRates],
+    [lines],
   );
 
   const discount = useMemo(() => {
@@ -186,6 +190,7 @@ function InvoiceEditorPage() {
 
   const totals = useMemo(() => calcInvoice(parsed, discount), [parsed, discount]);
   const amountPaid = existing ? Number(existing.amount_paid_cents) : 0;
+  const taxRows = useMemo(() => taxSummary(parsed, totals.lineTax1, totals.lineTax2), [parsed, totals]);
   const deposit = useMemo(
     () =>
       depositAmount(
@@ -295,6 +300,11 @@ function InvoiceEditorPage() {
         tax_rate_id: p.tax_rate_id,
         tax_name: p.tax_name,
         tax_rate: p.tax_rate,
+        tax_number: p.tax_number,
+        tax2_rate_id: p.tax2_rate_id,
+        tax2_name: p.tax2_name,
+        tax2_rate: p.tax2_rate,
+        tax2_number: p.tax2_number,
       }));
     const payload = {
       id: existing?.id ?? null,
@@ -352,8 +362,50 @@ function InvoiceEditorPage() {
       name: item.name,
       rate: centsToInput(Number(item.rate_cents)),
       description: item.description || l?.description || '',
-      taxKey: item.tax_rate_id && taxRates.some((r) => r.id === item.tax_rate_id) ? item.tax_rate_id : (l?.taxKey ?? ''),
+      taxes: savedTaxesFor(item) ?? l?.taxes ?? [],
     });
+  };
+
+  const savedTaxesFor = (item: SavedItem): LineTax[] | null => {
+    const ids = [item.tax_rate_id, item.tax2_rate_id].filter(Boolean) as string[];
+    const found = ids.map((tid) => taxRates.find((r) => r.id === tid)).filter((r): r is TaxRate => !!r);
+    return found.length ? found.map((r) => ({ rateId: r.id, name: r.name, rate: r.rate, number: r.number ?? '' })) : null;
+  };
+
+  /** Save edited/new taxes from the popover, then put the chosen taxes on the line. */
+  const applyTaxes = async (key: string, chosen: LineTax[], changes: { updates: TaxRate[]; creates: Omit<TaxRate, 'id'>[] }) => {
+    let rates = taxRates;
+    for (const u of changes.updates) {
+      const { error } = await supabase.from('tax_rates').update({ name: u.name, rate: u.rate, number: u.number }).eq('id', u.id);
+      if (error) throw new Error(friendlyError(error));
+      rates = rates.map((r) => (r.id === u.id ? u : r));
+    }
+    const createdIds: string[] = [];
+    for (const c of changes.creates) {
+      const existing = rates.find((r) => r.name.toLowerCase() === c.name.toLowerCase() && r.rate === c.rate);
+      if (existing) {
+        createdIds.push(existing.id);
+        continue;
+      }
+      const { data, error } = await supabase.from('tax_rates').insert(c).select('id, name, rate, number').single();
+      if (error) throw new Error(friendlyError(error));
+      const r = { ...(data as TaxRate), rate: Number((data as TaxRate).rate) };
+      rates = [...rates, r];
+      createdIds.push(r.id);
+    }
+    let n = 0;
+    const final = chosen.map((t) => (t.rateId ? t : { ...t, rateId: createdIds[n++] ?? null }));
+    setTaxRates(rates.sort((a, b) => a.name.localeCompare(b.name)));
+    // An edited saved tax applies to every line on this invoice that uses it.
+    const byId = new Map(changes.updates.map((u) => [u.id, u]));
+    setLines((ls) =>
+      ls.map((l) =>
+        l.key === key
+          ? { ...l, taxes: final }
+          : { ...l, taxes: l.taxes.map((t) => (t.rateId && byId.has(t.rateId) ? { ...t, name: byId.get(t.rateId)!.name, rate: byId.get(t.rateId)!.rate, number: byId.get(t.rateId)!.number } : t)) },
+      ),
+    );
+    setTaxFor(null);
   };
 
   // Drag to reorder: the handle captures the pointer; the row moves to where the pointer is.
@@ -441,13 +493,12 @@ function InvoiceEditorPage() {
           <div className="border-b border-slate-100 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-slate-900">Line items</h2>
           </div>
-          <div className="hidden grid-cols-[24px_minmax(0,1fr)_90px_120px_150px_110px_36px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[13px] font-medium text-slate-500 md:grid">
+          <div className="hidden grid-cols-[24px_minmax(0,1fr)_150px_90px_120px_36px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[13px] font-medium text-slate-500 md:grid">
             <span />
             <span>Item</span>
-            <span>Qty</span>
             <span>Rate</span>
-            <span>Tax</span>
-            <span className="text-right">Amount</span>
+            <span>Qty</span>
+            <span className="text-right">Line total</span>
             <span />
           </div>
           <ul ref={listRef} className="divide-y divide-slate-100">
@@ -456,7 +507,7 @@ function InvoiceEditorPage() {
                 key={l.key}
                 data-line={l.key}
                 className={cx(
-                  'grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 py-4 md:grid-cols-[24px_minmax(0,1fr)_90px_120px_150px_110px_36px] md:items-start md:gap-3',
+                  'grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 py-4 md:grid-cols-[24px_minmax(0,1fr)_150px_90px_120px_36px] md:items-start md:gap-3',
                   dragKey === l.key && 'relative z-10 bg-brand-50/70 shadow-lift',
                 )}
               >
@@ -479,7 +530,7 @@ function InvoiceEditorPage() {
                     }
                   }}
                   className={cx(
-                    'row-span-4 flex h-10 w-6 touch-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 md:row-span-1',
+                    'row-span-3 flex h-10 w-6 touch-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 md:row-span-1',
                     dragKey === l.key ? 'cursor-grabbing' : 'cursor-grab',
                   )}
                 >
@@ -503,21 +554,27 @@ function InvoiceEditorPage() {
                     className="min-h-[36px] resize-y py-2 text-[13px] text-slate-600"
                   />
                 </div>
-                <Input aria-label="Quantity" inputMode="decimal" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} error={lineErr(l.key, 'quantity')} />
-                <Input aria-label="Rate" inputMode="decimal" placeholder="0.00" value={l.rate} onChange={(e) => updateLine(l.key, { rate: e.target.value })} error={lineErr(l.key, 'rate')} />
-                <Select aria-label="Tax" value={l.taxKey} onChange={(e) => updateLine(l.key, { taxKey: e.target.value })} wrapperClassName="col-span-2 md:col-span-1">
-                  <option value="">No tax</option>
-                  {l.snapshot && (
-                    <option value="snapshot">
-                      {l.snapshot.name} ({l.snapshot.rate}%)
-                    </option>
+                <div className="relative">
+                  <Input aria-label="Rate" inputMode="decimal" placeholder="0.00" value={l.rate} onChange={(e) => updateLine(l.key, { rate: e.target.value })} error={lineErr(l.key, 'rate')} />
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={taxFor === l.key}
+                    onClick={() => setTaxFor(taxFor === l.key ? null : l.key)}
+                    className="mt-1 block max-w-full truncate text-left text-xs font-semibold text-brand-600 hover:text-brand-700"
+                  >
+                    {l.taxes.length ? l.taxes.map((t) => `${t.name} ${t.rate}%`).join(', ') : 'Add taxes'}
+                  </button>
+                  {taxFor === l.key && (
+                    <TaxPopover
+                      applied={l.taxes}
+                      saved={taxRates}
+                      onApply={(chosen, changes) => applyTaxes(l.key, chosen, changes)}
+                      onClose={() => setTaxFor(null)}
+                    />
                   )}
-                  {taxRates.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.rate}%)
-                    </option>
-                  ))}
-                </Select>
+                </div>
+                <Input aria-label="Quantity" inputMode="decimal" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} error={lineErr(l.key, 'quantity')} />
                 <div className="flex items-center text-sm font-medium tabular-nums text-ink-900 md:justify-end md:pr-1 md:pt-2.5">
                   <span className="mr-2 text-xs font-normal text-slate-500 md:hidden">Amount</span>
                   {fmt.money(totals.lineTotals[i])}
@@ -533,7 +590,6 @@ function InvoiceEditorPage() {
               <Icon name="plus" className="h-4 w-4" /> Add line
             </Button>
             {errors.items && <p className="mt-2 text-xs font-medium text-rose-600">{errors.items}</p>}
-            {taxRates.length === 0 && <p className="mt-2 text-xs text-slate-500">Tip: add tax rates in Settings to apply them to lines.</p>}
           </div>
         </Card>
 
@@ -598,7 +654,11 @@ function InvoiceEditorPage() {
             <dl className="space-y-2 text-sm">
               <Row label="Subtotal" value={fmt.money(totals.subtotal)} />
               {totals.discount > 0 && <Row label="Discount" value={`−${fmt.money(totals.discount)}`} />}
-              <Row label="Tax" value={fmt.money(totals.tax)} />
+              {taxRows.length ? (
+                taxRows.map((t) => <Row key={`${t.name}|${t.rate}`} label={`${t.name} (${t.rate}%)`} value={fmt.money(t.cents)} />)
+              ) : (
+                <Row label="Tax" value={fmt.money(0)} />
+              )}
               <div className="border-t border-slate-200 pt-2">
                 <Row label="Total" value={fmt.money(totals.total)} strong />
               </div>

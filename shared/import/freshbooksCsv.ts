@@ -175,6 +175,8 @@ export interface ImportLine {
   rate_cents: number;
   tax_name: string;
   tax_rate: number;
+  tax2_name: string;
+  tax2_rate: number;
 }
 
 export interface InvoicePreview {
@@ -279,15 +281,17 @@ export function buildInvoicePreviews(
         };
         const t1 = pct('tax1_percent', 'tax1_amount');
         const t2 = pct('tax2_percent', 'tax2_amount');
-        const taxNames = [t1 ? cell(r, mapping.tax1_name) || 'Tax' : '', t2 ? cell(r, mapping.tax2_name) || 'Tax 2' : ''].filter(Boolean);
+
         const line: ImportLine = {
           // A file with only a description column: that text is the item name.
           name: name || desc || 'Item',
           description: name ? desc : '',
           quantity: qty ?? 1,
           rate_cents: rate ?? (lineTotal !== null ? lineTotal : 0),
-          tax_name: taxNames.join(' + '),
-          tax_rate: Math.min(100, t1 + t2),
+          tax_name: t1 ? cell(r, mapping.tax1_name) || 'Tax' : '',
+          tax_rate: Math.min(100, t1),
+          tax2_name: t2 ? cell(r, mapping.tax2_name) || 'Tax 2' : '',
+          tax2_rate: Math.min(100, t2),
         };
         if (rate === null && lineTotal !== null && qty !== null && qty !== 1) {
           line.quantity = 1; // only a line amount is known
@@ -310,7 +314,7 @@ export function buildInvoicePreviews(
     if (p.lines.length === 0) {
       if (p.expected_total_cents === null) p.errors.push('No line items or invoice total to import.');
       else {
-        p.lines.push({ name: `Invoice ${p.invoice_number}`, description: 'Imported from FreshBooks', quantity: 1, rate_cents: Math.max(0, p.expected_total_cents), tax_name: '', tax_rate: 0 });
+        p.lines.push({ name: `Invoice ${p.invoice_number}`, description: 'Imported from FreshBooks', quantity: 1, rate_cents: Math.max(0, p.expected_total_cents), tax_name: '', tax_rate: 0, tax2_name: '', tax2_rate: 0 });
         p.warnings.push('No line items in the file; imported as a single line for the invoice total.');
       }
     }

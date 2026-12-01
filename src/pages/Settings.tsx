@@ -193,7 +193,7 @@ function BusinessSection() {
           <Input label="Business name" required {...bind('business_name')} error={errors.business_name} wrapperClassName="sm:col-span-2" />
           <Input label="Email" type="email" {...bind('email')} error={errors.email} hint="Clients reply to this address." />
           <Input label="Phone" type="tel" {...bind('phone')} />
-          <Input label="Tax ID" {...bind('tax_id')} hint="e.g. EIN, VAT or GST number" wrapperClassName="sm:col-span-2" />
+          <Input label="Tax ID" {...bind('tax_id')} hint="For your records; not printed on invoices. To print a GST or VAT number, add it to the tax under Taxes." wrapperClassName="sm:col-span-2" />
         </div>
         <div className="grid gap-4 sm:grid-cols-6">
           <Input label="Country" {...bind('country')} wrapperClassName="sm:col-span-6" />
@@ -382,7 +382,7 @@ function ItemsSection() {
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const { data } = await supabase.from('items').select('id, name, description, rate_cents, tax_rate_id').order('name');
+    const { data } = await supabase.from('items').select('id, name, description, rate_cents, tax_rate_id, tax2_rate_id').order('name');
     setItems(((data as SavedItem[]) ?? []).map((i) => ({ ...i, rate_cents: Number(i.rate_cents) })));
   };
   useEffect(() => {
@@ -499,11 +499,12 @@ function TaxRatesSection() {
   const [name, setName] = useState('');
   const [rate, setRate] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState<{ id: string; name: string; rate: string } | null>(null);
+  const [taxNumber, setTaxNumber] = useState('');
+  const [editing, setEditing] = useState<{ id: string; name: string; rate: string; number: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
-    const { data } = await supabase.from('tax_rates').select('id,name,rate').order('name');
+    const { data } = await supabase.from('tax_rates').select('id, name, rate, number').order('name');
     setRates(((data as TaxRate[]) ?? []).map((r) => ({ ...r, rate: Number(r.rate) })));
   };
   useEffect(() => {
@@ -524,11 +525,12 @@ function TaxRatesSection() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setSaving(true);
-    const { error } = await supabase.from('tax_rates').insert({ name: name.trim(), rate: p });
+    const { error } = await supabase.from('tax_rates').insert({ name: name.trim(), rate: p, number: taxNumber.trim() });
     setSaving(false);
     if (error) return toast(friendlyError(error), 'error');
     setName('');
     setRate('');
+    setTaxNumber('');
     void load();
   };
 
@@ -536,7 +538,7 @@ function TaxRatesSection() {
     if (!editing) return;
     const { errs, p } = validate(editing.name, editing.rate);
     if (Object.keys(errs).length) return toast(Object.values(errs)[0], 'error');
-    const { error } = await supabase.from('tax_rates').update({ name: editing.name.trim(), rate: p }).eq('id', editing.id);
+    const { error } = await supabase.from('tax_rates').update({ name: editing.name.trim(), rate: p, number: editing.number.trim() }).eq('id', editing.id);
     if (error) return toast(friendlyError(error), 'error');
     setEditing(null);
     void load();
@@ -556,7 +558,7 @@ function TaxRatesSection() {
   };
 
   return (
-    <Section title="Tax rates" description="Saved rates you can apply to individual invoice lines.">
+    <Section title="Taxes" description="Saved taxes you can apply to invoice lines (up to two per line). A tax number, such as a GST or VAT registration, is printed with the tax on invoices.">
       {rates.length > 0 && (
         <ul className="mb-5 divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
           {rates.map((r) =>
@@ -564,6 +566,7 @@ function TaxRatesSection() {
               <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                 <input aria-label="Tax name" className="min-w-0 flex-1 rounded-md px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
                 <input aria-label="Tax rate" className="w-20 rounded-md px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.rate} onChange={(e) => setEditing({ ...editing, rate: e.target.value })} />
+                <input aria-label="Tax number" placeholder="Tax number" className="w-36 rounded-md px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.number} onChange={(e) => setEditing({ ...editing, number: e.target.value })} />
                 <span className="text-sm text-slate-500">%</span>
                 <Button size="sm" onClick={saveEdit}>
                   Save
@@ -576,9 +579,10 @@ function TaxRatesSection() {
               <li key={r.id} className="flex items-center justify-between px-4 py-2.5">
                 <span className="text-sm">
                   <span className="font-medium text-slate-900">{r.name}</span> <span className="text-slate-500">{r.rate}%</span>
+                  {r.number && <span className="text-slate-400"> · No. {r.number}</span>}
                 </span>
                 <span className="flex gap-1">
-                  <button aria-label={`Edit ${r.name}`} onClick={() => setEditing({ id: r.id, name: r.name, rate: String(r.rate) })} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                  <button aria-label={`Edit ${r.name}`} onClick={() => setEditing({ id: r.id, name: r.name, rate: String(r.rate), number: r.number ?? '' })} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                     <Icon name="edit" className="h-4 w-4" />
                   </button>
                   <button aria-label={`Delete ${r.name}`} onClick={() => remove(r)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600">
@@ -590,9 +594,10 @@ function TaxRatesSection() {
           )}
         </ul>
       )}
-      <form onSubmit={add} noValidate className="grid gap-3 sm:grid-cols-[1fr_120px_auto] sm:items-start">
+      <form onSubmit={add} noValidate className="grid gap-3 sm:grid-cols-[1fr_110px_1fr_auto] sm:items-start">
         <Input label="Name" placeholder="e.g. Sales tax" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
         <Input label="Rate (%)" inputMode="decimal" placeholder="8.25" value={rate} onChange={(e) => setRate(e.target.value)} error={errors.rate} />
+        <Input label="Tax number (optional)" value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
         <Button type="submit" variant="secondary" loading={saving} className="sm:mt-6">
           <Icon name="plus" className="h-4 w-4" /> Add rate
         </Button>

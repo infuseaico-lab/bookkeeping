@@ -64,8 +64,8 @@ export function seed(ownerId: string): DemoDb {
     theme: 'dark',
   };
 
-  const tax = { id: id('t0000000'), account_id: accountId, name: 'Denver sales tax', rate: 8.81 };
-  const taxRates = [tax, { id: id('t0000000'), account_id: accountId, name: 'Colorado state tax', rate: 2.9 }];
+  const tax = { id: id('t0000000'), account_id: accountId, name: 'Denver sales tax', rate: 8.81, number: '' };
+  const taxRates = [tax, { id: id('t0000000'), account_id: accountId, name: 'Colorado state tax', rate: 2.9, number: '' }];
 
   const mk = (first: string, last: string, company: string, email: string, phone: string, city: string, state: string, zip: string, line1: string, notes = '', archived = false): Client => ({
     id: id('c0000000'),
@@ -137,6 +137,12 @@ export function seed(ownerId: string): DemoDb {
       tax_rate_id: c.tax ? tax.id : null,
       tax_name: c.tax ? tax.name : '',
       tax_rate: c.tax ? tax.rate : 0,
+      tax_number: '',
+      tax2_rate_id: null,
+      tax2_name: '',
+      tax2_rate: 0,
+      tax2_number: '',
+      tax2_cents: 0,
       line_total_cents: 0,
       tax_cents: 0,
     }));
@@ -227,6 +233,7 @@ export function seed(ownerId: string): DemoDb {
     description: '',
     rate_cents: c.r,
     tax_rate_id: c.tax ? tax.id : null,
+    tax2_rate_id: null,
   }));
   return { accounts: [account], clients, tax_rates: taxRates, invoices, invoice_items: items, payments, items: savedItems };
 }

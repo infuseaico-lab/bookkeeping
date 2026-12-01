@@ -39,6 +39,8 @@ export interface TaxRate {
   id: string;
   name: string;
   rate: number;
+  /** Optional registration number shown with the tax, e.g. a GST/VAT number */
+  number: string;
 }
 
 export interface Client extends Address {
@@ -119,8 +121,15 @@ export interface InvoiceItem {
   tax_rate_id: string | null;
   tax_name: string;
   tax_rate: number;
+  tax_number: string;
+  /** Optional second tax, calculated separately */
+  tax2_rate_id: string | null;
+  tax2_name: string;
+  tax2_rate: number;
+  tax2_number: string;
   line_total_cents: number;
   tax_cents: number;
+  tax2_cents: number;
 }
 
 export interface Payment {
@@ -162,4 +171,5 @@ export interface SavedItem {
   description: string;
   rate_cents: number;
   tax_rate_id: string | null;
+  tax2_rate_id: string | null;
 }

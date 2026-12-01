@@ -47,7 +47,7 @@ export default function ExportPanel() {
     }
     if (what === 'invoices') {
       const invoices = await fetchAll<ExportInvoice>((a, b) => supabase.from('invoice_list').select('*').order('issue_date').order('invoice_number').range(a, b));
-      const items = await fetchAll<ExportItem>((a, b) => supabase.from('invoice_items').select('invoice_id, position, description, quantity, rate_cents, tax_name, tax_rate, line_total_cents').range(a, b));
+      const items = await fetchAll<ExportItem>((a, b) => supabase.from('invoice_items').select('invoice_id, position, name, description, quantity, rate_cents, tax_name, tax_rate, tax2_name, tax2_rate, line_total_cents').range(a, b));
       return { csv: invoicesCsv(invoices, items, account.currency), count: invoices.length };
     }
     const rows = await fetchAll<ExportPayment>((a, b) => supabase.from('payment_list').select('*').order('payment_date').range(a, b));

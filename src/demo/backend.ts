@@ -56,12 +56,13 @@ function deriveStatus(inv: Invoice) {
 function recalc(inv: Invoice) {
   const items = db.invoice_items.filter((i) => i.invoice_id === inv.id).sort((a, b) => a.position - b.position);
   const t = calcInvoice(
-    items.map((i) => ({ quantity: Number(i.quantity), rate_cents: Number(i.rate_cents), tax_rate: Number(i.tax_rate) })),
+    items.map((i) => ({ quantity: Number(i.quantity), rate_cents: Number(i.rate_cents), tax_rate: Number(i.tax_rate), tax2_rate: Number(i.tax2_rate ?? 0) })),
     { type: inv.discount_type, percent: Number(inv.discount_percent), fixed_cents: Number(inv.discount_fixed_cents) },
   );
   items.forEach((i, n) => {
     i.line_total_cents = t.lineTotals[n];
-    i.tax_cents = t.lineTaxes[n];
+    i.tax_cents = t.lineTax1[n];
+    i.tax2_cents = t.lineTax2[n];
   });
   const next = {
     ...inv,
@@ -253,6 +254,13 @@ function sortRows(rows: Row[], order: string | null): Row[] {
 const json = (status: number, body: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+/** Keep only the columns a query asked for (select=a,b,c), like PostgREST does. */
+function project(rows: Row[], select: string | null): Row[] {
+  if (!select || select.includes('*') || select.includes('(')) return rows;
+  const cols = select.split(',').map((c) => c.trim()).filter(Boolean);
+  return rows.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]])));
+}
+
 function respondRows(rows: Row[], headers: Headers, status = 200): Response {
   const wantsObject = (headers.get('accept') ?? '').includes('vnd.pgrst.object');
   if (wantsObject) {
@@ -277,7 +285,7 @@ function insert(table: string, body: Row): Row {
       return c as unknown as Row;
     }
     case 'tax_rates': {
-      const t = { ...base, account_id, name: String(body.name), rate: Number(body.rate) } as TaxRate & { account_id: string };
+      const t = { ...base, account_id, name: String(body.name), rate: Number(body.rate), number: String(body.number ?? '') } as TaxRate & { account_id: string };
       db.tax_rates.push(t);
       return t as unknown as Row;
     }
@@ -286,7 +294,7 @@ function insert(table: string, body: Row): Row {
       if (!name) throw new PgError('23514', 'new row violates check constraint "items_name_check"');
       if (db.items.some((i) => i.name.toLowerCase() === name.toLowerCase()))
         throw new PgError('23505', 'duplicate key value violates unique constraint "items_account_name_unique"', 409);
-      const it = { ...base, account_id, name, description: String(body.description ?? ''), rate_cents: Number(body.rate_cents ?? 0), tax_rate_id: (body.tax_rate_id as string) || null };
+      const it = { ...base, account_id, name, description: String(body.description ?? ''), rate_cents: Number(body.rate_cents ?? 0), tax_rate_id: (body.tax_rate_id as string) || null, tax2_rate_id: (body.tax2_rate_id as string) || null };
       db.items.push(it);
       return it as unknown as Row;
     }
@@ -421,6 +429,12 @@ function saveInvoice(p: Row): string {
         tax_rate_id: (it.tax_rate_id as string) || null,
         tax_name: String(it.tax_name ?? ''),
         tax_rate: Number(it.tax_rate ?? 0),
+        tax_number: String(it.tax_number ?? ''),
+        tax2_rate_id: (it.tax2_rate_id as string) || null,
+        tax2_name: String(it.tax2_name ?? ''),
+        tax2_rate: Number(it.tax2_rate ?? 0),
+        tax2_number: String(it.tax2_number ?? ''),
+        tax2_cents: 0,
         line_total_cents: 0,
         tax_cents: 0,
       } as InvoiceItem & { invoice_id: string; id: string }),
@@ -429,7 +443,7 @@ function saveInvoice(p: Row): string {
     // Remember new items for the item picker (existing ones keep their price).
     for (const it of db.invoice_items.filter((i) => i.invoice_id === inv.id && i.name.trim())) {
       if (!db.items.some((x) => x.name.toLowerCase() === it.name.trim().toLowerCase())) {
-        db.items.push({ id: uuid(), account_id: account.id, name: it.name.trim(), description: '', rate_cents: it.rate_cents, tax_rate_id: it.tax_rate_id });
+        db.items.push({ id: uuid(), account_id: account.id, name: it.name.trim(), description: '', rate_cents: it.rate_cents, tax_rate_id: it.tax_rate_id, tax2_rate_id: it.tax2_rate_id });
       }
     }
   } catch (e) {
@@ -505,7 +519,7 @@ export async function handleRequest(input: RequestInfo | URL, init?: RequestInit
       const offset = Number(params.get('offset')) || 0;
       const limit = Number(params.get('limit'));
       rows = rows.slice(offset, limit > 0 ? offset + limit : undefined);
-      return respondRows(rows, headers);
+      return respondRows(project(rows, params.get('select')), headers);
     }
     if (method === 'POST') {
       const created = (Array.isArray(body) ? body : [body]).map((b: Row) => insert(table, b));

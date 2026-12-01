@@ -86,3 +86,32 @@ describe('deposits', () => {
     expect(amountDueNow(100000, 0, 0)).toBe(100000);
   });
 });
+
+import { taxSummary } from './calc';
+
+describe('two taxes per line', () => {
+  const lines = [
+    { quantity: 1, rate_cents: 10000, tax_rate: 5, tax2_rate: 7 }, // GST + PST
+    { quantity: 3, rate_cents: 3333, tax_rate: 5 },
+  ];
+  const t = calcInvoice(lines, { type: 'percent', percent: 10, fixed_cents: 0 });
+  it('calculates each tax separately on the discounted amount', () => {
+    // subtotal 19999, discount 2000, after 17999
+    expect(t.subtotal).toBe(19999);
+    expect(t.discount).toBe(2000);
+    expect(t.lineTax1).toEqual([450, 450]); // 10000*0.9*5% = 450; 9999*17999/19999*5% = 449.95 -> 450
+    expect(t.lineTax2).toEqual([630, 0]);
+    expect(t.tax).toBe(1530);
+    expect(t.total).toBe(19529);
+  });
+  it('summarises taxes by name and rate, keeping the tax number', () => {
+    const named = [
+      { tax_name: 'GST', tax_rate: 5, tax_number: '123456789', tax2_name: 'PST', tax2_rate: 7 },
+      { tax_name: 'gst', tax_rate: 5 },
+    ];
+    expect(taxSummary(named, t.lineTax1, t.lineTax2)).toEqual([
+      { name: 'GST', rate: 5, number: '123456789', cents: 900 },
+      { name: 'PST', rate: 7, number: '', cents: 630 },
+    ]);
+  });
+});

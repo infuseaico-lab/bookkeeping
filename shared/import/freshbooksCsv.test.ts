@@ -182,3 +182,15 @@ describe('real FreshBooks export layouts', () => {
     expect(pays[3].errors.join()).toMatch(/Retainer/);
   });
 });
+
+describe('two taxes on an imported line', () => {
+  it('keeps Tax 1 and Tax 2 separate instead of combining them', () => {
+    const csv = `Invoice #,Client Name,Date Issued,Item Name,Rate,Quantity,Tax 1 Type,Tax 1 Rate,Tax 2 Type,Tax 2 Rate,Invoice Total
+0000050,Acme Corp,2026-01-05,Design,100.00,1,GST,5,PST,7,112.00`;
+    const [h, ...rows] = parseCsv(csv);
+    const [p] = buildInvoicePreviews(rows, autoMap(INVOICE_FIELDS, h), { dateOrder: 'MDY', accountCurrency: 'USD', existingNumbers: new Set(), clients: [] });
+    expect(p.lines[0]).toMatchObject({ tax_name: 'GST', tax_rate: 5, tax2_name: 'PST', tax2_rate: 7 });
+    expect(p.computed_total_cents).toBe(11200);
+    expect(p.warnings).toEqual([]);
+  });
+});

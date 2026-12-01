@@ -102,6 +102,8 @@ export interface ExportItem {
   rate_cents: number;
   tax_name: string;
   tax_rate: number;
+  tax2_name?: string;
+  tax2_rate?: number;
   line_total_cents: number;
 }
 
@@ -135,7 +137,7 @@ export function invoicesCsv(invoices: ExportInvoice[], items: ExportItem[], curr
       inv.notes,
       inv.terms,
     ];
-    if (!lines.length) rows.push([...head(), '', '', '', '', '', '', '', ...tail]);
+    if (!lines.length) rows.push([...head(), '', '', '', '', '', '', '', '', '', ...tail]);
     lines.forEach((l) =>
       rows.push([
         ...head(),
@@ -145,6 +147,8 @@ export function invoicesCsv(invoices: ExportInvoice[], items: ExportItem[], curr
         Number(l.quantity),
         Number(l.tax_rate) > 0 ? l.tax_name : '',
         Number(l.tax_rate) > 0 ? Number(l.tax_rate) : '',
+        Number(l.tax2_rate ?? 0) > 0 ? l.tax2_name : '',
+        Number(l.tax2_rate ?? 0) > 0 ? Number(l.tax2_rate) : '',
         decimal(l.line_total_cents),
         ...tail,
       ]),
@@ -165,6 +169,8 @@ export function invoicesCsv(invoices: ExportInvoice[], items: ExportItem[], curr
       'Quantity',
       'Tax 1 Type',
       'Tax 1 Rate',
+      'Tax 2 Type',
+      'Tax 2 Rate',
       'Line Subtotal',
       'Discount Percentage',
       'Discount Amount',

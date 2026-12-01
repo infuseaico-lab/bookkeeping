@@ -12,6 +12,7 @@ export interface CalcLine {
   quantity: number; // e.g. 1.5
   rate_cents: number; // unit price in cents
   tax_rate: number; // percent, e.g. 8.875 (0 when untaxed)
+  tax2_rate?: number; // optional second tax, calculated separately
 }
 
 export interface CalcDiscount {
@@ -22,7 +23,10 @@ export interface CalcDiscount {
 
 export interface InvoiceTotals {
   lineTotals: number[];
+  /** Both taxes of each line together */
   lineTaxes: number[];
+  lineTax1: number[];
+  lineTax2: number[];
   subtotal: number;
   discount: number;
   tax: number;
@@ -58,15 +62,15 @@ export function calcInvoice(lines: CalcLine[], discount: CalcDiscount): InvoiceT
   disc = Math.max(0, Math.min(disc, subtotal));
 
   const afterDiscount = BigInt(subtotal - disc);
-  const lineTaxes = lines.map((l, i) => {
-    if (subtotal === 0) return 0;
-    return Number(
-      roundDiv(BigInt(lineTotals[i]) * afterDiscount * toMilli(l.tax_rate), BigInt(subtotal) * 100000n),
-    );
-  });
+  // Each tax on the discounted line amount, rounded on its own (as public.recalc_invoice does).
+  const taxOf = (i: number, rate: number) =>
+    subtotal === 0 ? 0 : Number(roundDiv(BigInt(lineTotals[i]) * afterDiscount * toMilli(rate), BigInt(subtotal) * 100000n));
+  const lineTax1 = lines.map((l, i) => taxOf(i, l.tax_rate));
+  const lineTax2 = lines.map((l, i) => taxOf(i, l.tax2_rate ?? 0));
+  const lineTaxes = lineTax1.map((t, i) => t + lineTax2[i]);
   const tax = lineTaxes.reduce((a, b) => a + b, 0);
 
-  return { lineTotals, lineTaxes, subtotal, discount: disc, tax, total: subtotal - disc + tax };
+  return { lineTotals, lineTaxes, lineTax1, lineTax2, subtotal, discount: disc, tax, total: subtotal - disc + tax };
 }
 
 export type DepositType = 'none' | 'percent' | 'fixed';
@@ -86,4 +90,38 @@ export function depositAmount(totalCents: number, type: DepositType, percent: nu
 export function amountDueNow(balanceCents: number, depositCents: number, paidCents: number): number {
   const depositLeft = Math.max(0, depositCents - paidCents);
   return depositLeft > 0 ? Math.min(depositLeft, balanceCents) : balanceCents;
+}
+
+export interface TaxedLine {
+  tax_name: string;
+  tax_rate: number;
+  tax_number?: string;
+  tax2_name?: string;
+  tax2_rate?: number;
+  tax2_number?: string;
+}
+
+export interface TaxSummaryRow {
+  name: string;
+  rate: number;
+  number: string;
+  cents: number;
+}
+
+/** One row per distinct tax (same name and rate), with its total, for the totals block. */
+export function taxSummary(lines: TaxedLine[], tax1: number[], tax2: number[]): TaxSummaryRow[] {
+  const rows = new Map<string, TaxSummaryRow>();
+  const add = (name: string, rate: number, number: string, cents: number) => {
+    if (!(rate > 0)) return;
+    const key = `${name.trim().toLowerCase()}|${rate}`;
+    const row = rows.get(key) ?? { name: name.trim() || 'Tax', rate, number: '', cents: 0 };
+    row.cents += cents;
+    if (!row.number && number) row.number = number;
+    rows.set(key, row);
+  };
+  lines.forEach((l, i) => {
+    add(l.tax_name, Number(l.tax_rate), l.tax_number ?? '', tax1[i] ?? 0);
+    add(l.tax2_name ?? '', Number(l.tax2_rate ?? 0), l.tax2_number ?? '', tax2[i] ?? 0);
+  });
+  return [...rows.values()];
 }

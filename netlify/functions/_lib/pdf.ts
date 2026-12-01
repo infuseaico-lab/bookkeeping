@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import type { InvoiceDocumentData } from '../../../shared/types';
 import { formatDate, formatMoney, methodLabel } from '../../../shared/format';
-import { amountDueNow } from '../../../shared/calc';
+import { amountDueNow, taxSummary } from '../../../shared/calc';
 
 const PAGE_W = 612; // US Letter
 const PAGE_H = 792;
@@ -124,10 +124,6 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
     text(l, M, leftY, { color: MUTED });
     leftY -= 13;
   }
-  if (biz.tax_id) {
-    text(`Tax ID: ${biz.tax_id}`, M, leftY, { color: MUTED, size: 8.5 });
-    leftY -= 13;
-  }
 
   const R = PAGE_W - M;
   text('INVOICE', R, y - 20, { size: 24, f: bold, color: BRAND, align: 'right' });
@@ -176,7 +172,7 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
   y = Math.min(y, my) - 16;
 
   // ---- Line items ----
-  const hasTax = items.some((i) => Number(i.tax_rate) > 0);
+  const hasTax = items.some((i) => Number(i.tax_rate) > 0 || Number(i.tax2_rate ?? 0) > 0);
   const cols = { desc: M, qty: hasTax ? 330 : 380, rate: hasTax ? 400 : 460, tax: 470, amt: R };
   const descWidth = cols.qty - 50 - M;
 
@@ -210,7 +206,10 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
     descLines.forEach((l, i) => text(l, cols.desc + 6, y - nameLines.length * 12.5 - i * 11 + 1, { size: 8.5, color: MUTED }));
     text(String(Number(it.quantity)), cols.qty, y, { align: 'right' });
     text(money(it.rate_cents, cur), cols.rate, y, { align: 'right' });
-    if (hasTax) text(Number(it.tax_rate) > 0 ? `${Number(it.tax_rate)}%` : '-', cols.tax + 30, y, { align: 'right', color: MUTED });
+    if (hasTax) {
+      const rates = [it.tax_rate, it.tax2_rate ?? 0].filter((r) => Number(r) > 0).map((r) => `${Number(r)}%`);
+      text(rates.length ? rates.join(' + ') : '-', cols.tax + 30, y, { align: 'right', color: MUTED });
+    }
     text(money(it.line_total_cents, cur), cols.amt - 6, y, { align: 'right' });
     y -= h;
     hr(y + 8);
@@ -220,7 +219,9 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
   const totals: [string, string, boolean][] = [['Subtotal', money(inv.subtotal_cents, cur), false]];
   if (Number(inv.discount_cents) > 0)
     totals.push([inv.discount_type === 'percent' ? `Discount (${Number(inv.discount_percent)}%)` : 'Discount', `-${money(inv.discount_cents, cur)}`, false]);
-  if (Number(inv.tax_cents) > 0) totals.push(['Tax', money(inv.tax_cents, cur), false]);
+  for (const t of taxSummary(items, items.map((i) => Number(i.tax_cents)), items.map((i) => Number(i.tax2_cents ?? 0)))) {
+    totals.push([`${t.name} (${t.rate}%)${t.number ? ` No. ${t.number}` : ''}`, money(t.cents, cur), false]);
+  }
   totals.push(['Total', money(inv.total_cents, cur), true]);
   if (deposit > 0)
     totals.push([`Deposit requested${inv.deposit_type === 'percent' ? ` (${Number(inv.deposit_percent)}%)` : ''}${depositLeft === 0 ? ', paid' : ''}`, money(deposit, cur), false]);
@@ -230,7 +231,7 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
   if (y - totals.length * 18 < M + 20) newPage();
   y -= 8;
   for (const [label, value, strong] of totals) {
-    text(label, 400, y, { f: strong ? bold : font, color: strong ? INK : MUTED });
+    text(label, 330, y, { f: strong ? bold : font, color: strong ? INK : MUTED });
     text(value, R - 6, y, { f: strong ? bold : font, align: 'right' });
     y -= 18;
   }

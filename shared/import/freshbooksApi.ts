@@ -157,7 +157,7 @@ export interface InvoicePayload {
   terms: string;
   sent_at: string | null;
   viewed_at: string | null;
-  items: { name: string; description: string; quantity: number; rate_cents: number; tax_name: string; tax_rate: number }[];
+  items: { name: string; description: string; quantity: number; rate_cents: number; tax_name: string; tax_rate: number; tax2_name: string; tax2_rate: number }[];
 }
 
 export interface MappedInvoice {
@@ -187,8 +187,6 @@ export function mapInvoice(inv: FbInvoice): MappedInvoice {
     if (rate === null) rate = parseCents(l.amount?.amount ?? null) ?? 0;
     const t1 = parseDecimal3(str(l.taxAmount1)) ?? 0;
     const t2 = parseDecimal3(str(l.taxAmount2)) ?? 0;
-    const names = [t1 ? str(l.taxName1) || 'Tax' : '', t2 ? str(l.taxName2) || 'Tax 2' : ''].filter(Boolean);
-    if (t1 && t2) warnings.push('line has two taxes; combined into one rate');
     const name = str(l.name);
     const desc = str(l.description);
     if (rate < 0 || qty < 0) warnings.push(`negative line "${name || desc}" imported as 0`);
@@ -197,8 +195,10 @@ export function mapInvoice(inv: FbInvoice): MappedInvoice {
       description: name ? desc : '',
       quantity: Math.max(0, qty),
       rate_cents: Math.max(0, rate),
-      tax_name: names.join(' + '),
-      tax_rate: Math.min(100, t1 + t2),
+      tax_name: t1 ? str(l.taxName1) || 'Tax' : '',
+      tax_rate: Math.min(100, t1),
+      tax2_name: t2 ? str(l.taxName2) || 'Tax 2' : '',
+      tax2_rate: Math.min(100, t2),
     };
   });
 
