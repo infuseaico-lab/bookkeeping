@@ -83,7 +83,9 @@ export default function DashboardPage() {
     }
     const openCount = aging.reduce((n, b) => n + b.count, 0);
     const chartTotal = chart.reduce((n, d) => n + d.value, 0);
-    return { outstanding, overdue, month, year, chart, aging, openCount, chartTotal };
+    const prev = chart[chart.length - 2];
+    const lastMonth = { cents: prev.value, name: prev.fullLabel.split(' ')[0] };
+    return { outstanding, overdue, month, year, chart, aging, openCount, chartTotal, lastMonth };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
@@ -102,48 +104,56 @@ export default function DashboardPage() {
     <>
       <PageHeader title={greeting} subtitle={account.business_name || undefined} />
 
-      <section className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* The one bold element: what you're owed, aged the way a bookkeeper reads it. */}
-        <div className="relative overflow-hidden rounded-3xl bg-ink-900 p-6 text-white sm:p-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 className="text-[15px] font-medium text-slate-300">Owed to you</h2>
-            <Link to="/invoices?status=overdue" className="text-sm font-medium text-slate-300 underline decoration-white/20 underline-offset-4 hover:text-white hover:decoration-white/60">
-              {lateCents > 0 ? `${fmt.money(lateCents)} is past due` : 'Nothing past due'}
-            </Link>
-          </div>
-          <p className="figure-condensed mt-3 text-figure font-semibold text-white">{fmt.money(stats.outstanding)}</p>
-          <p className="mt-2 text-[15px] text-slate-400">
-            {stats.openCount === 0 ? 'No open invoices.' : `Across ${stats.openCount} open invoice${stats.openCount === 1 ? '' : 's'}.`}
-          </p>
-
-          <div className="mt-7 flex h-3 gap-[3px]" role="img" aria-label="Open balance by age">
-            {stats.outstanding === 0 ? (
-              <div className="h-full flex-1 rounded-full bg-white/10" />
-            ) : (
-              stats.aging
-                .filter((b) => b.cents > 0)
-                .map((b) => <div key={b.key} className={`h-full rounded-full ${b.bar}`} style={{ flexGrow: b.cents, flexBasis: 0, minWidth: 8 }} title={`${b.label}: ${fmt.money(b.cents)}`} />)
-            )}
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-            {stats.aging.map((b) => (
-              <div key={b.key} className="min-w-0">
-                <dt className="flex items-center gap-2 text-[13px] text-slate-400">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${b.bar}`} aria-hidden />
-                  {b.label}
-                </dt>
-                <dd className="num mt-1 text-lg font-semibold text-white">{fmt.money(b.cents)}</dd>
-                <dd className="text-xs text-slate-500">
-                  {b.count} invoice{b.count === 1 ? '' : 's'}
-                </dd>
+      <section className="mb-6 overflow-hidden rounded-3xl bg-white ring-1 ring-ink-900/[0.07]" aria-labelledby="owed-heading">
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
+          {/* Receivables: the total, then the same money split by how late it is. */}
+          <div className="min-w-0 p-6 sm:p-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+              <h2 id="owed-heading" className="text-[15px] font-semibold text-ink-900">
+                Owed to you
+              </h2>
+              <Link to="/invoices" className="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                Open invoices
+              </Link>
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+              <p className="figure-condensed text-figure font-semibold text-ink-900">{fmt.money(stats.outstanding)}</p>
+              <div className="pb-1.5 text-sm">
+                <p className="text-slate-500">
+                  {stats.openCount === 0 ? 'No open invoices' : `${stats.openCount} open invoice${stats.openCount === 1 ? '' : 's'}`}
+                </p>
+                {lateCents > 0 ? (
+                  <Link to="/invoices?status=overdue" className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-500" aria-hidden />
+                    {fmt.money(lateCents)} past due
+                  </Link>
+                ) : (
+                  <p className="mt-1 font-medium text-emerald-700">Nothing past due</p>
+                )}
               </div>
-            ))}
-          </dl>
-        </div>
+            </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
-          <Collected label="Collected this month" value={fmt.money(stats.month)} to={`/payments?from=${startOfMonthISO()}`} />
-          <Collected label="Collected this year" value={fmt.money(stats.year)} to={`/payments?from=${startOfYearISO()}`} />
+            <AgingColumns buckets={stats.aging} money={fmt.money} />
+          </div>
+
+          {/* Collections, compared with last month. */}
+          <div className="flex min-w-0 flex-col border-t border-ink-900/[0.07] bg-paper/70 p-6 sm:p-8 lg:border-l lg:border-t-0">
+            <h2 className="text-[15px] font-semibold text-ink-900">Collected</h2>
+            <div className="mt-4 grid grid-cols-2 gap-6 lg:grid-cols-1">
+              <Link to={`/payments?from=${startOfMonthISO()}`} className="group min-w-0">
+                <p className="text-sm text-slate-500">This month</p>
+                <p className="figure-condensed mt-1 text-[28px] font-semibold leading-none text-emerald-700 group-hover:text-emerald-800 sm:text-[44px]">{fmt.money(stats.month)}</p>
+                <p className="mt-2 text-[13px] text-slate-500">
+                  {fmt.money(stats.lastMonth.cents)} in {stats.lastMonth.name}
+                </p>
+              </Link>
+              <Link to={`/payments?from=${startOfYearISO()}`} className="group min-w-0 lg:border-t lg:border-ink-900/[0.07] lg:pt-6">
+                <p className="text-sm text-slate-500">This year</p>
+                <p className="figure-condensed mt-1 text-[28px] font-semibold leading-none text-ink-900 group-hover:text-brand-700 sm:text-[44px]">{fmt.money(stats.year)}</p>
+                <p className="mt-2 text-[13px] text-slate-500">Since January 1</p>
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -182,11 +192,36 @@ const AGING = [
   { key: 'late60plus', label: 'Over 60 days late', maxDaysLate: Infinity, bar: 'bg-rose-500' },
 ];
 
-function Collected({ label, value, to }: { label: string; value: string; to: string }) {
+function AgingColumns({ buckets, money }: { buckets: (typeof AGING[number] & { cents: number; count: number })[]; money: (c: number) => string }) {
+  const max = Math.max(...buckets.map((b) => b.cents), 1);
   return (
-    <Link to={to} className="flex min-w-0 flex-col justify-between rounded-3xl bg-white p-4 ring-1 ring-ink-900/[0.07] transition-colors hover:ring-brand-300 sm:p-6">
-      <p className="text-[13px] font-medium text-slate-500 sm:text-[15px]">{label}</p>
-      <p className="figure-condensed mt-3 text-[26px] font-semibold leading-none tracking-[-0.02em] text-emerald-700 sm:mt-6 sm:text-[40px]">{value}</p>
-    </Link>
+    <div className="mt-8">
+      <p className="sr-only">Open balance by how late it is</p>
+      <div className="grid grid-cols-4 gap-2 sm:gap-4">
+        {buckets.map((b) => {
+          const pct = (b.cents / max) * 100;
+          return (
+            <Link
+              key={b.key}
+              to={b.key === 'current' ? '/invoices' : '/invoices?status=overdue'}
+              className="group flex min-w-0 flex-col rounded-xl p-1.5 -m-1.5 hover:bg-paper focus-visible:bg-paper"
+              aria-label={`${b.label}: ${money(b.cents)}, ${b.count} invoice${b.count === 1 ? '' : 's'}`}
+            >
+              <div className="flex h-28 flex-col justify-end border-b border-slate-300 sm:h-36">
+                <p className="num mb-1.5 truncate text-[13px] font-semibold text-ink-900 sm:text-[15px]">{money(b.cents)}</p>
+                <div
+                  className={`w-full rounded-t-lg ${b.cents > 0 ? b.bar : 'bg-slate-200'}`}
+                  style={{ height: b.cents > 0 ? `max(${pct * 0.72}%, 6px)` : 2 }}
+                />
+              </div>
+              <p className="mt-2 text-[13px] font-medium leading-snug text-ink-800">{b.label}</p>
+              <p className="text-xs text-slate-500">
+                {b.count} invoice{b.count === 1 ? '' : 's'}
+              </p>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
   );
 }
