@@ -1,36 +1,26 @@
 /** @type {import('tailwindcss').Config} */
+
+// Theme colours are CSS variables (space-separated RGB) set in src/index.css,
+// so switching data-app-theme on <html> re-colours every utility at once.
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+const scale = (name, steps) => Object.fromEntries(steps.map((s) => [s, v(`${name}-${s}`)]));
+
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        // Cobalt: actions and the app's own voice
-        brand: {
-          50: '#EEF0FF',
-          100: '#E0E3FF',
-          200: '#C5CAFF',
-          300: '#A0A8FF',
-          400: '#7480FA',
-          500: '#5563F7',
-          600: '#3D4BF0',
-          700: '#2F3BD0',
-          800: '#2830A6',
-          900: '#1E2477',
-        },
-        // Ink: sidebar, headings
-        ink: {
-          600: '#3A3F66',
-          700: '#2A2E50',
-          800: '#1C1F3B',
-          900: '#12142B',
-        },
-        paper: '#F6F7FB',
+        brand: scale('brand', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
+        ink: scale('ink', [600, 700, 800, 900]),
+        slate: scale('slate', [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]),
+        paper: v('paper'),
+        // "Not yet due" in the receivables aging view
+        current: v('current'),
       },
       fontFamily: {
         sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       fontSize: {
-        // Large condensed money figures
         figure: ['clamp(2.75rem, 6vw, 4.5rem)', { lineHeight: '1', letterSpacing: '-0.02em' }],
       },
       boxShadow: {

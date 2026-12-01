@@ -2,18 +2,22 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Button, FormError, Input, LogoMark } from '../components/ui';
+import { useAppTheme } from '../context/ThemeContext';
+import { SittingDog } from '../components/DogArt';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
+  const { theme } = useAppTheme();
   return (
     <div className="grid min-h-screen bg-paper lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <aside className="relative hidden overflow-hidden bg-ink-900 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-2.5">
           <LogoMark className="h-9 w-9" />
-          <span className="text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
+          <span className="brand-word text-xl font-semibold tracking-[-0.02em]">Ledgerly</span>
         </div>
         <div className="max-w-md">
+          {theme === 'dog' && <SittingDog letter className="-ml-2 mb-6 h-28 w-28" />}
           <p className="text-[34px] font-semibold leading-[1.1] tracking-[-0.02em]">Send the invoice. See who owes what. Get paid.</p>
           <p className="mt-4 text-[17px] leading-relaxed text-slate-400">Clients, invoices and payments for small businesses, without the accounting software.</p>
           {/* A small, static picture of the dashboard's receivables view. */}
@@ -21,7 +25,7 @@ function AuthShell({ title, subtitle, children, footer }: { title: string; subti
             <p className="text-sm text-slate-400">Owed to you</p>
             <p className="figure-condensed mt-1 text-5xl font-semibold">$18,240.00</p>
             <div className="mt-5 flex h-2.5 gap-[3px]">
-              <div className="rounded-full bg-brand-400" style={{ flexGrow: 11 }} />
+              <div className="rounded-full bg-current" style={{ flexGrow: 11 }} />
               <div className="rounded-full bg-amber-400" style={{ flexGrow: 4 }} />
               <div className="rounded-full bg-orange-500" style={{ flexGrow: 2 }} />
               <div className="rounded-full bg-rose-500" style={{ flexGrow: 1 }} />

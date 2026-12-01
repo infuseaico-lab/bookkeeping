@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { IS_DEMO } from '../lib/demo';
 import { Icon, LogoMark, cx } from './ui';
+import { useAppTheme } from '../context/ThemeContext';
+import { PAW_SCATTER_URL } from './DogArt';
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
@@ -15,7 +17,7 @@ function Brand() {
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-lg">
       <LogoMark className="h-8 w-8" />
-      <span className="text-[19px] font-semibold tracking-[-0.02em] text-white">Ledgerly</span>
+      <span className="brand-word text-[19px] font-semibold tracking-[-0.02em] text-white">Ledgerly</span>
     </Link>
   );
 }
@@ -97,6 +99,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function Layout() {
+  const { theme } = useAppTheme();
+  const sidebarStyle = theme === 'dog' ? { backgroundImage: PAW_SCATTER_URL } : undefined;
   const [open, setOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
@@ -104,7 +108,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-paper">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 hidden w-64 bg-ink-900 lg:block">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 bg-ink-900 lg:block" style={sidebarStyle}>
         <SidebarContent />
       </aside>
 
@@ -123,7 +127,7 @@ export default function Layout() {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink-900/60 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 bg-ink-900 shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 w-72 bg-ink-900 shadow-2xl" style={sidebarStyle}>
             <button onClick={() => setOpen(false)} className="absolute right-3 top-6 rounded-lg p-1.5 text-slate-300 hover:bg-white/10" aria-label="Close menu">
               <Icon name="x" className="h-5 w-5" />
             </button>

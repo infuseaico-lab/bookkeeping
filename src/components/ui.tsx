@@ -1,5 +1,7 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
+import { useAppTheme } from '../context/ThemeContext';
+import { Paw } from './DogArt';
 import { STATUS_META } from '../lib/status';
 import type { DisplayStatus } from '../lib/types';
 
@@ -105,10 +107,11 @@ export function PageLoader() {
 }
 
 export function EmptyState({ title, message, action }: { title: string; message?: string; action?: ReactNode }) {
+  const { theme } = useAppTheme();
   return (
     <div className="px-6 py-14 text-center">
       <div className="mx-auto mb-3 h-10 w-10 rounded-xl bg-brand-50 p-2 text-brand-600">
-        <Icon name="invoices" className="h-6 w-6" />
+        {theme === 'dog' ? <Paw className="h-6 w-6" /> : <Icon name="invoices" className="h-6 w-6" />}
       </div>
       <p className="text-[15px] font-semibold text-ink-900">{title}</p>
       {message && <p className="mt-1 text-sm text-slate-500">{message}</p>}
@@ -342,6 +345,21 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS
 
 /** App mark, inline so it renders anywhere (including the single-file demo). */
 export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
+  const { theme } = useAppTheme();
+  if (theme === 'dog') {
+    return (
+      <svg className={className} viewBox="0 0 32 32" aria-hidden>
+        <rect width="32" height="32" rx="10" fill="rgb(var(--brand-500))" />
+        <g transform="translate(5 5) scale(0.92)" fill="#fff">
+          <ellipse cx="12" cy="16" rx="5.2" ry="4.4" />
+          <ellipse cx="5.6" cy="10.6" rx="2.2" ry="2.8" transform="rotate(-18 5.6 10.6)" />
+          <ellipse cx="9.4" cy="6.4" rx="2.2" ry="2.9" transform="rotate(-6 9.4 6.4)" />
+          <ellipse cx="14.6" cy="6.4" rx="2.2" ry="2.9" transform="rotate(6 14.6 6.4)" />
+          <ellipse cx="18.4" cy="10.6" rx="2.2" ry="2.8" transform="rotate(18 18.4 10.6)" />
+        </g>
+      </svg>
+    );
+  }
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden>
       <rect width="32" height="32" rx="9" fill="#3D4BF0" />

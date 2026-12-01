@@ -2,6 +2,7 @@ import type { InvoiceDocumentData } from '../lib/types';
 import { formatAddress, clientDisplayName } from '../lib/status';
 import { formatDate, formatMoney, methodLabel } from '../../shared/format';
 import { StatusBadge } from './ui';
+import { PawTrail } from './DogArt';
 
 /** The invoice as the client sees it. Used by the invoice detail page and the public page. */
 export default function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
@@ -14,7 +15,7 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
 
   return (
     <div className="overflow-hidden rounded-2xl bg-white text-sm text-slate-700 ring-1 ring-ink-900/[0.07]">
-      <div className="h-1.5 bg-brand-600" aria-hidden />
+      {biz.theme === 'dog' ? <PawTrail /> : <div className="h-1.5 bg-brand-600" aria-hidden />}
       <div className="p-6 sm:p-10">
       <div className="flex flex-col-reverse justify-between gap-6 sm:flex-row">
         <div>

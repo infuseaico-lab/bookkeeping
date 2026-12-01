@@ -13,10 +13,10 @@ const html = `<title>Ledgerly Demo</title>
 <link rel="icon" href="${favicon}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wdth,wght@75..125,400..700&family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light}
-html,body{background:#F6F7FB}
+html,body{background:rgb(var(--paper,246 247 251))}
 ${css.replace(/<\/style/gi, '<\\/style')}
 </style>
 <div id="root"></div>

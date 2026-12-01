@@ -6,6 +6,8 @@ import { startOfMonthISO, startOfYearISO, toISODate } from '../lib/dates';
 import type { InvoiceListRow, PaymentListRow } from '../lib/types';
 import { useAccount, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
+import { useAppTheme } from '../context/ThemeContext';
+import { SittingDog } from '../components/DogArt';
 import BarChart, { type BarDatum } from '../components/BarChart';
 import { InvoiceTable, PaymentTable } from '../components/InvoiceTable';
 import { ButtonLink, Card, CardHeader, EmptyState, PageHeader, PageLoader } from '../components/ui';
@@ -23,6 +25,7 @@ export default function DashboardPage() {
   const account = useAccount();
   const fmt = useFormat();
   const { toast } = useUI();
+  const { theme } = useAppTheme();
   const [data, setData] = useState<DashData | null>(null);
 
   const now = new Date();
@@ -102,7 +105,11 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={greeting} subtitle={account.business_name || undefined} />
+      <PageHeader
+        title={greeting}
+        subtitle={account.business_name || undefined}
+        actions={theme === 'dog' ? <SittingDog letter className="-mb-7 -mt-4 h-20 w-20 sm:h-24 sm:w-24" title="A dog bringing in the mail" /> : undefined}
+      />
 
       <section className="mb-6 overflow-hidden rounded-3xl bg-white ring-1 ring-ink-900/[0.07]" aria-labelledby="owed-heading">
         <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -186,7 +193,7 @@ export default function DashboardPage() {
 }
 
 const AGING = [
-  { key: 'current', label: 'Not yet due', maxDaysLate: 0, bar: 'bg-brand-400' },
+  { key: 'current', label: 'Not yet due', maxDaysLate: 0, bar: 'bg-current' },
   { key: 'late30', label: '1–30 days late', maxDaysLate: 30, bar: 'bg-amber-400' },
   { key: 'late60', label: '31–60 days late', maxDaysLate: 60, bar: 'bg-orange-500' },
   { key: 'late60plus', label: 'Over 60 days late', maxDaysLate: Infinity, bar: 'bg-rose-500' },

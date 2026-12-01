@@ -3,6 +3,7 @@ import type { DiscountType } from './calc';
 export type PaymentTerms = 'due_on_receipt' | 'net_15' | 'net_30' | 'net_60' | 'custom';
 export type InvoiceStatus = 'draft' | 'sent' | 'viewed' | 'partial' | 'paid' | 'void';
 export type DisplayStatus = InvoiceStatus | 'overdue';
+export type AppTheme = 'standard' | 'dog';
 export type PaymentMethod = 'cash' | 'check' | 'bank_transfer' | 'credit_card' | 'zelle' | 'other';
 
 export interface Address {
@@ -30,6 +31,7 @@ export interface Account extends Address {
   default_notes: string;
   default_terms: string;
   stripe_enabled: boolean;
+  theme: AppTheme;
 }
 
 export interface TaxRate {
@@ -137,7 +139,7 @@ export interface InvoiceDocumentData {
   client: Pick<Client, 'first_name' | 'last_name' | 'company_name' | 'email'> & Address;
   business: Pick<
     Account,
-    'business_name' | 'email' | 'phone' | 'tax_id' | 'logo_url' | 'currency' | 'date_format' | 'stripe_enabled'
+    'business_name' | 'email' | 'phone' | 'tax_id' | 'logo_url' | 'currency' | 'date_format' | 'stripe_enabled' | 'theme'
   > &
     Address;
 }

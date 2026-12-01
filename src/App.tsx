@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useAppTheme } from './context/ThemeContext';
 import { useAuth } from './context/AuthContext';
 import { isConfigured } from './lib/supabase';
 import Layout from './components/Layout';
@@ -46,6 +47,13 @@ function SetupNotice() {
 }
 
 export default function App() {
+  const { account } = useAuth();
+  const { setTheme } = useAppTheme();
+  // The signed-in account's saved theme applies everywhere in the app.
+  useEffect(() => {
+    if (account) setTheme(account.theme ?? 'standard');
+  }, [account, setTheme]);
+
   if (!isConfigured) return <SetupNotice />;
   return (
     <Routes>
