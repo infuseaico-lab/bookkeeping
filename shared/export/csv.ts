@@ -96,6 +96,7 @@ export interface ExportInvoice {
 export interface ExportItem {
   invoice_id: string;
   position: number;
+  name: string;
   description: string;
   quantity: number;
   rate_cents: number;
@@ -134,10 +135,11 @@ export function invoicesCsv(invoices: ExportInvoice[], items: ExportItem[], curr
       inv.notes,
       inv.terms,
     ];
-    if (!lines.length) rows.push([...head(), '', '', '', '', '', '', ...tail]);
+    if (!lines.length) rows.push([...head(), '', '', '', '', '', '', '', ...tail]);
     lines.forEach((l) =>
       rows.push([
         ...head(),
+        l.name,
         l.description,
         decimal(l.rate_cents),
         Number(l.quantity),
@@ -157,6 +159,7 @@ export function invoicesCsv(invoices: ExportInvoice[], items: ExportItem[], curr
       'Due Date',
       'Invoice Status',
       'PO Number',
+      'Item Name',
       'Item Description',
       'Rate',
       'Quantity',

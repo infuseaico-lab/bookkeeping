@@ -157,7 +157,7 @@ export interface InvoicePayload {
   terms: string;
   sent_at: string | null;
   viewed_at: string | null;
-  items: { description: string; quantity: number; rate_cents: number; tax_name: string; tax_rate: number }[];
+  items: { name: string; description: string; quantity: number; rate_cents: number; tax_name: string; tax_rate: number }[];
 }
 
 export interface MappedInvoice {
@@ -193,7 +193,8 @@ export function mapInvoice(inv: FbInvoice): MappedInvoice {
     const desc = str(l.description);
     if (rate < 0 || qty < 0) warnings.push(`negative line "${name || desc}" imported as 0`);
     return {
-      description: [name, desc].filter(Boolean).join('\n') || 'Item',
+      name: name || desc || 'Item',
+      description: name ? desc : '',
       quantity: Math.max(0, qty),
       rate_cents: Math.max(0, rate),
       tax_name: names.join(' + '),

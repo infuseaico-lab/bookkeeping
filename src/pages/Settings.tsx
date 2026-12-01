@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
-import { parseDecimal } from '../lib/money';
-import type { Account, TaxRate } from '../lib/types';
+import { centsToInput, parseDecimal, parseMoney } from '../lib/money';
+import type { Account, SavedItem, TaxRate } from '../lib/types';
 import { CURRENCIES, DATE_FORMATS, PAYMENT_TERMS, formatDate, formatMoney } from '../../shared/format';
-import { useAccount, useAuth } from '../context/AuthContext';
+import { useAccount, useAuth, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { IS_DEMO } from '../lib/demo';
 import { useAppTheme } from '../context/ThemeContext';
@@ -39,6 +39,7 @@ export default function SettingsPage() {
       <BusinessSection />
       <AppearanceSection />
       <InvoiceDefaultsSection />
+      <ItemsSection />
       <TaxRatesSection />
       <PreferencesSection />
       <OnlinePaymentsSection />
@@ -364,6 +365,129 @@ function InvoiceDefaultsSection() {
             Save defaults
           </Button>
         </div>
+      </form>
+    </Section>
+  );
+}
+
+function ItemsSection() {
+  const fmt = useFormat();
+  const { toast, confirm } = useUI();
+  const [items, setItems] = useState<SavedItem[] | null>(null);
+  const [query, setQuery] = useState('');
+  const [name, setName] = useState('');
+  const [rate, setRate] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<{ id: string; name: string; rate: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    const { data } = await supabase.from('items').select('id, name, description, rate_cents, tax_rate_id').order('name');
+    setItems(((data as SavedItem[]) ?? []).map((i) => ({ ...i, rate_cents: Number(i.rate_cents) })));
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const check = (n: string, r: string) => {
+    const errs: Record<string, string> = {};
+    if (!n.trim()) errs.name = 'Enter a name.';
+    const cents = parseMoney(r);
+    if (cents === null || cents < 0) errs.rate = 'Enter a price.';
+    return { errs, cents };
+  };
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    const { errs, cents } = check(name, rate);
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSaving(true);
+    const { error } = await supabase.from('items').insert({ name: name.trim(), rate_cents: cents });
+    setSaving(false);
+    if (error) return toast(error.code === '23505' ? 'There is already an item with that name.' : friendlyError(error), 'error');
+    setName('');
+    setRate('');
+    void load();
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const { errs, cents } = check(editing.name, editing.rate);
+    if (Object.keys(errs).length) return toast(Object.values(errs)[0], 'error');
+    const { error } = await supabase.from('items').update({ name: editing.name.trim(), rate_cents: cents }).eq('id', editing.id);
+    if (error) return toast(error.code === '23505' ? 'There is already an item with that name.' : friendlyError(error), 'error');
+    setEditing(null);
+    void load();
+  };
+
+  const remove = async (it: SavedItem) => {
+    const ok = await confirm({
+      title: `Delete ${it.name}?`,
+      message: 'It will no longer appear in the item list. Invoices that already use it are not changed.',
+      confirmLabel: 'Delete item',
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from('items').delete().eq('id', it.id);
+    if (error) return toast(friendlyError(error), 'error');
+    void load();
+  };
+
+  const shown = (items ?? []).filter((i) => i.name.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <Section title="Items" description="Products and services you bill for. Pick them on invoices to fill in the name and price. Items you use on invoices are added here automatically.">
+      {items && items.length > 6 && (
+        <input
+          type="search"
+          aria-label="Search items"
+          placeholder="Search items"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="mb-3 block w-full rounded-[10px] border-0 bg-surface px-3 py-2.5 text-sm ring-1 ring-inset ring-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+      )}
+      {items && items.length > 0 && (
+        <ul className="mb-5 max-h-96 divide-y divide-slate-100 overflow-y-auto rounded-lg ring-1 ring-slate-200">
+          {shown.map((it) =>
+            editing?.id === it.id ? (
+              <li key={it.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <input aria-label="Item name" className="min-w-0 flex-1 rounded-md bg-surface px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                <input aria-label="Price" inputMode="decimal" className="w-28 rounded-md bg-surface px-2 py-1 text-sm ring-1 ring-slate-300" value={editing.rate} onChange={(e) => setEditing({ ...editing, rate: e.target.value })} />
+                <Button size="sm" onClick={saveEdit}>
+                  Save
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </li>
+            ) : (
+              <li key={it.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <span className="min-w-0 truncate text-sm font-medium text-ink-900">{it.name}</span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="text-sm tabular-nums text-slate-600">{fmt.money(it.rate_cents)}</span>
+                  <span className="flex gap-1">
+                    <button aria-label={`Edit ${it.name}`} onClick={() => setEditing({ id: it.id, name: it.name, rate: centsToInput(it.rate_cents) })} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                      <Icon name="edit" className="h-4 w-4" />
+                    </button>
+                    <button aria-label={`Delete ${it.name}`} onClick={() => remove(it)} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600">
+                      <Icon name="trash" className="h-4 w-4" />
+                    </button>
+                  </span>
+                </span>
+              </li>
+            ),
+          )}
+          {shown.length === 0 && <li className="px-4 py-3 text-sm text-slate-500">No items match.</li>}
+        </ul>
+      )}
+      <form onSubmit={add} noValidate className="grid gap-3 sm:grid-cols-[1fr_140px_auto] sm:items-start">
+        <Input label="Name" placeholder="e.g. Website Design and Programming" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
+        <Input label={`Price (${fmt.currency})`} inputMode="decimal" placeholder="0.00" value={rate} onChange={(e) => setRate(e.target.value)} error={errors.rate} />
+        <Button type="submit" variant="secondary" loading={saving} className="sm:mt-[30px]">
+          <Icon name="plus" className="h-4 w-4" /> Add item
+        </Button>
       </form>
     </Section>
   );

@@ -77,7 +77,10 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           <tbody className="divide-y divide-slate-100">
             {items.map((it, i) => (
               <tr key={it.id ?? i}>
-                <td className="whitespace-pre-wrap px-6 py-3 text-slate-900 sm:pl-0">{it.description}</td>
+                <td className="px-6 py-3 sm:pl-0">
+                  <div className="font-semibold text-slate-900">{it.name || it.description}</div>
+                  {it.name && it.description && <div className="mt-0.5 whitespace-pre-wrap text-[13px] text-slate-500">{it.description}</div>}
+                </td>
                 <td className="px-3 py-3 text-right tabular-nums">{Number(it.quantity)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(it.rate_cents)}</td>
                 {hasTax && <td className="hidden px-3 py-3 text-right text-slate-500 sm:table-cell">{Number(it.tax_rate) > 0 ? `${it.tax_name} ${Number(it.tax_rate)}%` : '—'}</td>}

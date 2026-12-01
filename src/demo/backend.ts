@@ -162,6 +162,7 @@ const TABLES: Record<string, () => Row[]> = {
   invoices: () => db.invoices as unknown as Row[],
   invoice_items: () => db.invoice_items as unknown as Row[],
   payments: () => db.payments as unknown as Row[],
+  items: () => db.items as unknown as Row[],
   invoice_list: invoiceList,
   client_summary: clientSummary,
   payment_list: paymentList,
@@ -280,6 +281,15 @@ function insert(table: string, body: Row): Row {
       db.tax_rates.push(t);
       return t as unknown as Row;
     }
+    case 'items': {
+      const name = String(body.name ?? '').trim();
+      if (!name) throw new PgError('23514', 'new row violates check constraint "items_name_check"');
+      if (db.items.some((i) => i.name.toLowerCase() === name.toLowerCase()))
+        throw new PgError('23505', 'duplicate key value violates unique constraint "items_account_name_unique"', 409);
+      const it = { ...base, account_id, name, description: String(body.description ?? ''), rate_cents: Number(body.rate_cents ?? 0), tax_rate_id: (body.tax_rate_id as string) || null };
+      db.items.push(it);
+      return it as unknown as Row;
+    }
     case 'payments': {
       const p = { ...base, account_id, method: 'other', reference: '', notes: '', stripe_session_id: null, payment_date: today(), ...body } as unknown as Payment & { account_id: string };
       p.amount_cents = Number(p.amount_cents);
@@ -331,6 +341,8 @@ function remove(table: string, rows: Row[]) {
     const affected = new Set(rows.map((r) => r.invoice_id));
     db.payments = db.payments.filter((p) => !ids.has(p.id));
     db.invoices.filter((i) => affected.has(i.id)).forEach(recalc);
+  } else if (table === 'items') {
+    db.items = db.items.filter((i) => !ids.has(i.id));
   } else if (table === 'tax_rates') {
     db.tax_rates = db.tax_rates.filter((t) => !ids.has(t.id));
     db.invoice_items.forEach((i) => ids.has(i.tax_rate_id) && (i.tax_rate_id = null));
@@ -350,7 +362,7 @@ function saveInvoice(p: Row): string {
     invoice_number: number,
     issue_date: String(p.issue_date),
     due_date: String(p.due_date),
-    payment_terms: (p.payment_terms ?? 'net_30') as Invoice['payment_terms'],
+    payment_terms: (p.payment_terms ?? 'due_on_receipt') as Invoice['payment_terms'],
     po_number: String(p.po_number ?? ''),
     discount_type: (p.discount_type ?? 'none') as Invoice['discount_type'],
     discount_percent: Number(p.discount_percent ?? 0),
@@ -402,6 +414,7 @@ function saveInvoice(p: Row): string {
         id: uuid(),
         invoice_id: inv.id,
         position: n,
+        name: String(it.name ?? ''),
         description: String(it.description ?? ''),
         quantity: Number(it.quantity ?? 0),
         rate_cents: Number(it.rate_cents ?? 0),
@@ -413,6 +426,12 @@ function saveInvoice(p: Row): string {
       } as InvoiceItem & { invoice_id: string; id: string }),
     );
     recalc(inv);
+    // Remember new items for the item picker (existing ones keep their price).
+    for (const it of db.invoice_items.filter((i) => i.invoice_id === inv.id && i.name.trim())) {
+      if (!db.items.some((x) => x.name.toLowerCase() === it.name.trim().toLowerCase())) {
+        db.items.push({ id: uuid(), account_id: account.id, name: it.name.trim(), description: '', rate_cents: it.rate_cents, tax_rate_id: it.tax_rate_id });
+      }
+    }
   } catch (e) {
     db.invoices = backup.invoices;
     db.invoice_items = backup.items;

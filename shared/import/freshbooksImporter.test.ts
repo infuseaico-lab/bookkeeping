@@ -110,7 +110,7 @@ describe('runImport', () => {
     expect([...db.payments.values()].find((p) => p.freshbooks_id === '503')!.notes).toBe('thanks · FreshBooks type: PayPal');
     const inv101 = [...db.invoices.values()].find((i) => i.freshbooks_id === '101')!;
     expect(inv101).toMatchObject({ invoice_number: '0000101', issue_date: '2024-01-10', due_date: '2024-02-09', payment_terms: 'net_30', total: 110000, paid: 110000 });
-    expect(inv101.items[0]).toMatchObject({ description: 'Design\nHomepage', quantity: 2, rate_cents: 50000, tax_rate: 10 });
+    expect(inv101.items[0]).toMatchObject({ name: 'Design', description: 'Homepage', quantity: 2, rate_cents: 50000, tax_rate: 10 });
     expect([...db.invoices.values()].find((i) => i.freshbooks_id === '103')!.sent_at).toBeNull();
     expect(formatSummary(s)).toContain('Invoices whose totals or payments do not match FreshBooks (1)');
   });

@@ -163,7 +163,7 @@ describe('real FreshBooks export layouts', () => {
 
   it('derives the tax rate from Tax 1 Amount and checks totals against Line Total', () => {
     const inv1 = invoices.find((p) => p.invoice_number === '0000001')!;
-    expect(inv1.lines[1]).toMatchObject({ description: 'Hosting\nAugust 2026 to August 2027', tax_name: 'Sales Tax', tax_rate: 8 });
+    expect(inv1.lines[1]).toMatchObject({ name: 'Hosting', description: 'August 2026 to August 2027', tax_name: 'Sales Tax', tax_rate: 8 });
     expect(inv1.computed_total_cents).toBe(282400);
     expect(inv1.expected_total_cents).toBe(282400);
     expect(invoices.find((p) => p.invoice_number === '0000008')!.lines[0]).toMatchObject({ quantity: 10, rate_cents: 19000 });

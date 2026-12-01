@@ -5,7 +5,8 @@ import { friendlyError } from '../lib/errors';
 import { centsToInput, parseDecimal, parseMoney } from '../lib/money';
 import { dueDateForTerms, todayISO } from '../lib/dates';
 import { clientDisplayName } from '../lib/status';
-import type { Client, Invoice, InvoiceItem, PaymentTerms, TaxRate } from '../lib/types';
+import type { Client, Invoice, InvoiceItem, PaymentTerms, SavedItem, TaxRate } from '../lib/types';
+import ItemPicker from '../components/ItemPicker';
 import { calcInvoice, depositAmount, type DepositType, type DiscountType } from '../../shared/calc';
 import { PAYMENT_TERMS } from '../../shared/format';
 import { useAccount, useAuth, useFormat } from '../context/AuthContext';
@@ -15,6 +16,7 @@ import { Button, Card, FormError, Icon, Input, PageHeader, PageLoader, Select, T
 
 interface LineDraft {
   key: string;
+  name: string;
   description: string;
   quantity: string;
   rate: string;
@@ -40,11 +42,11 @@ interface FormState {
   allow_partial_payments: boolean;
 }
 
-type Errors = Partial<Record<keyof FormState | 'items', string>> & { lines?: Record<string, Partial<Record<'description' | 'quantity' | 'rate', string>>> };
+type Errors = Partial<Record<keyof FormState | 'items', string>> & { lines?: Record<string, Partial<Record<'name' | 'quantity' | 'rate', string>>> };
 
 let keySeq = 0;
 const newKey = () => `l${++keySeq}`;
-const blankLine = (): LineDraft => ({ key: newKey(), description: '', quantity: '1', rate: '', taxKey: '' });
+const blankLine = (): LineDraft => ({ key: newKey(), name: '', description: '', quantity: '1', rate: '', taxKey: '' });
 
 /** Remount on every navigation so /invoices/new?from=… always starts fresh. */
 export default function InvoiceEditorRoute() {
@@ -81,6 +83,9 @@ function InvoiceEditorPage() {
     terms: account.default_terms,
   }));
   const [lines, setLines] = useState<LineDraft[]>([blankLine()]);
+  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<null | 'save' | 'send'>(null);
@@ -92,6 +97,11 @@ function InvoiceEditorPage() {
     loadedRef.current = true;
     (async () => {
       const sourceId = id ?? params.get('from');
+      supabase
+        .from('items')
+        .select('id, name, description, rate_cents, tax_rate_id')
+        .order('name')
+        .then(({ data }) => setSavedItems(((data as SavedItem[]) ?? []).map((x) => ({ ...x, rate_cents: Number(x.rate_cents) }))));
       const [c, t, inv, items] = await Promise.all([
         supabase.from('clients').select('*').order('company_name').order('last_name'),
         supabase.from('tax_rates').select('id,name,rate').order('name'),
@@ -134,6 +144,7 @@ function InvoiceEditorPage() {
               const match = it.tax_rate_id ? rates.find((r) => r.id === it.tax_rate_id && r.rate === rate) : undefined;
               return {
                 key: newKey(),
+                name: it.name,
                 description: it.description,
                 quantity: String(Number(it.quantity)),
                 rate: centsToInput(Number(it.rate_cents)),
@@ -205,7 +216,7 @@ function InvoiceEditorPage() {
       setErrors((e) => {
         const ln = { ...e.lines };
         const cur = { ...ln[key] };
-        for (const k of Object.keys(patch)) delete cur[k as 'description'];
+        for (const k of Object.keys(patch)) delete cur[k as 'name'];
         ln[key] = cur;
         return { ...e, lines: ln };
       });
@@ -229,11 +240,11 @@ function InvoiceEditorPage() {
     if (!form.due_date) e.due_date = 'Enter a due date.';
     else if (form.issue_date && form.due_date < form.issue_date) e.due_date = 'Due date cannot be before the issue date.';
 
-    const meaningful = lines.filter((l) => l.description.trim() || l.rate.trim());
+    const meaningful = lines.filter((l) => l.name.trim() || l.description.trim() || l.rate.trim());
     if (meaningful.length === 0) e.items = 'Add at least one line item.';
     for (const l of meaningful) {
-      const le: Partial<Record<'description' | 'quantity' | 'rate', string>> = {};
-      if (!l.description.trim()) le.description = 'Required';
+      const le: Partial<Record<'name' | 'quantity' | 'rate', string>> = {};
+      if (!l.name.trim()) le.name = 'Choose or type an item';
       if (parseDecimal(l.quantity) === null) le.quantity = 'Invalid';
       const r = parseMoney(l.rate);
       if (r === null || r < 0) le.rate = 'Invalid';
@@ -275,8 +286,9 @@ function InvoiceEditorPage() {
     setSaving(mode);
     const items = lines
       .map((l, i) => ({ l, p: parsed[i] }))
-      .filter(({ l }) => l.description.trim() || l.rate.trim())
+      .filter(({ l }) => l.name.trim() || l.description.trim() || l.rate.trim())
       .map(({ l, p }) => ({
+        name: l.name.trim(),
         description: l.description.trim(),
         quantity: p.quantity,
         rate_cents: p.rate_cents,
@@ -332,7 +344,35 @@ function InvoiceEditorPage() {
     .filter((c) => !c.archived || c.id === form.client_id)
     .sort((a, b) => clientDisplayName(a).localeCompare(clientDisplayName(b)));
   const selectedClient = clients.find((c) => c.id === form.client_id);
-  const lineErr = (key: string, f: 'description' | 'quantity' | 'rate') => errors.lines?.[key]?.[f];
+  const lineErr = (key: string, f: 'name' | 'quantity' | 'rate') => errors.lines?.[key]?.[f];
+
+  const pickItem = (key: string, item: SavedItem) => {
+    const l = lines.find((x) => x.key === key);
+    updateLine(key, {
+      name: item.name,
+      rate: centsToInput(Number(item.rate_cents)),
+      description: item.description || l?.description || '',
+      taxKey: item.tax_rate_id && taxRates.some((r) => r.id === item.tax_rate_id) ? item.tax_rate_id : (l?.taxKey ?? ''),
+    });
+  };
+
+  // Drag to reorder: the handle captures the pointer; the row moves to where the pointer is.
+  const onHandleMove = (e: React.PointerEvent) => {
+    if (!dragKey || !listRef.current) return;
+    const others = Array.from(listRef.current.querySelectorAll<HTMLElement>('[data-line]')).filter((el) => el.dataset.line !== dragKey);
+    const target = others.filter((el) => {
+      const b = el.getBoundingClientRect();
+      return b.top + b.height / 2 < e.clientY;
+    }).length;
+    setLines((ls) => {
+      const from = ls.findIndex((x) => x.key === dragKey);
+      if (from < 0 || from === target) return ls;
+      const copy = [...ls];
+      const [moved] = copy.splice(from, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+  };
   const isDraft = !existing || existing.status === 'draft';
 
   return (
@@ -401,27 +441,68 @@ function InvoiceEditorPage() {
           <div className="border-b border-slate-100 px-5 py-3.5">
             <h2 className="text-sm font-semibold text-slate-900">Line items</h2>
           </div>
-          <div className="hidden grid-cols-[1fr_90px_120px_150px_110px_72px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[13px] font-medium text-slate-500 md:grid">
-            <span>Description</span>
+          <div className="hidden grid-cols-[24px_minmax(0,1fr)_90px_120px_150px_110px_36px] gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[13px] font-medium text-slate-500 md:grid">
+            <span />
+            <span>Item</span>
             <span>Qty</span>
             <span>Rate</span>
             <span>Tax</span>
             <span className="text-right">Amount</span>
             <span />
           </div>
-          <ul className="divide-y divide-slate-100">
+          <ul ref={listRef} className="divide-y divide-slate-100">
             {lines.map((l, i) => (
-              <li key={l.key} className="grid grid-cols-2 gap-3 px-5 py-4 md:grid-cols-[1fr_90px_120px_150px_110px_72px] md:items-start">
-                <Textarea
-                  aria-label="Description"
-                  placeholder="Description"
-                  rows={1}
-                  value={l.description}
-                  onChange={(e) => updateLine(l.key, { description: e.target.value })}
-                  error={lineErr(l.key, 'description')}
-                  wrapperClassName="col-span-2 md:col-span-1"
-                  className="min-h-[38px] resize-y"
-                />
+              <li
+                key={l.key}
+                data-line={l.key}
+                className={cx(
+                  'grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 px-5 py-4 md:grid-cols-[24px_minmax(0,1fr)_90px_120px_150px_110px_36px] md:items-start md:gap-3',
+                  dragKey === l.key && 'relative z-10 bg-brand-50/70 shadow-lift',
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label={`Move line ${i + 1}. Drag, or use the up and down arrow keys.`}
+                  title="Drag to reorder"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    setDragKey(l.key);
+                  }}
+                  onPointerMove={onHandleMove}
+                  onPointerUp={() => setDragKey(null)}
+                  onPointerCancel={() => setDragKey(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      moveLine(i, e.key === 'ArrowUp' ? -1 : 1);
+                    }
+                  }}
+                  className={cx(
+                    'row-span-4 flex h-10 w-6 touch-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 md:row-span-1',
+                    dragKey === l.key ? 'cursor-grabbing' : 'cursor-grab',
+                  )}
+                >
+                  <Icon name="menu" className="h-4 w-4" />
+                </button>
+                <div className="col-span-2 space-y-1.5 md:col-span-1">
+                  <ItemPicker
+                    value={l.name}
+                    onChange={(v) => updateLine(l.key, { name: v })}
+                    onPick={(item) => pickItem(l.key, item)}
+                    items={savedItems}
+                    money={fmt.money}
+                    error={lineErr(l.key, 'name')}
+                  />
+                  <Textarea
+                    aria-label="Description"
+                    placeholder="Description (optional)"
+                    rows={1}
+                    value={l.description}
+                    onChange={(e) => updateLine(l.key, { description: e.target.value })}
+                    className="min-h-[36px] resize-y py-2 text-[13px] text-slate-600"
+                  />
+                </div>
                 <Input aria-label="Quantity" inputMode="decimal" placeholder="Qty" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} error={lineErr(l.key, 'quantity')} />
                 <Input aria-label="Rate" inputMode="decimal" placeholder="0.00" value={l.rate} onChange={(e) => updateLine(l.key, { rate: e.target.value })} error={lineErr(l.key, 'rate')} />
                 <Select aria-label="Tax" value={l.taxKey} onChange={(e) => updateLine(l.key, { taxKey: e.target.value })} wrapperClassName="col-span-2 md:col-span-1">
@@ -437,13 +518,11 @@ function InvoiceEditorPage() {
                     </option>
                   ))}
                 </Select>
-                <div className="flex items-center text-sm font-medium tabular-nums text-slate-900 md:justify-end md:pr-1 md:pt-2">
+                <div className="flex items-center text-sm font-medium tabular-nums text-ink-900 md:justify-end md:pr-1 md:pt-2.5">
                   <span className="mr-2 text-xs font-normal text-slate-500 md:hidden">Amount</span>
                   {fmt.money(totals.lineTotals[i])}
                 </div>
-                <div className="flex items-center justify-end gap-0.5 md:pt-1">
-                  <IconBtn label="Move up" icon="chevron-up" disabled={i === 0} onClick={() => moveLine(i, -1)} />
-                  <IconBtn label="Move down" icon="chevron-down" disabled={i === lines.length - 1} onClick={() => moveLine(i, 1)} />
+                <div className="flex items-center justify-end md:pt-1">
                   <IconBtn label="Remove line" icon="trash" onClick={() => removeLine(l.key)} danger />
                 </div>
               </li>

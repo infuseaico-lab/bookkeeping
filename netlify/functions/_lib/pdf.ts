@@ -198,13 +198,16 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
 
   tableHeader();
   for (const it of items) {
-    const lines = wrap(it.description || '', font, 9.5, descWidth);
-    const h = Math.max(1, lines.length) * 12.5 + 8;
+    // Item name in bold, description underneath in grey.
+    const nameLines = wrap(it.name || it.description || '', bold, 9.5, descWidth);
+    const descLines = it.name && it.description ? wrap(it.description, font, 8.5, descWidth) : [];
+    const h = Math.max(1, nameLines.length) * 12.5 + descLines.length * 11 + 8;
     if (y - h < M + 40) {
       newPage();
       tableHeader();
     }
-    lines.forEach((l, i) => text(l, cols.desc + 6, y - i * 12.5));
+    nameLines.forEach((l, i) => text(l, cols.desc + 6, y - i * 12.5, { f: bold }));
+    descLines.forEach((l, i) => text(l, cols.desc + 6, y - nameLines.length * 12.5 - i * 11 + 1, { size: 8.5, color: MUTED }));
     text(String(Number(it.quantity)), cols.qty, y, { align: 'right' });
     text(money(it.rate_cents, cur), cols.rate, y, { align: 'right' });
     if (hasTax) text(Number(it.tax_rate) > 0 ? `${Number(it.tax_rate)}%` : '-', cols.tax + 30, y, { align: 'right', color: MUTED });

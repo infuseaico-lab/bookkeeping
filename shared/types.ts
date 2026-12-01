@@ -110,6 +110,9 @@ export interface InvoiceListRow extends Invoice {
 export interface InvoiceItem {
   id?: string;
   position: number;
+  /** Item name, e.g. "Dedicated Server Hosting" */
+  name: string;
+  /** Optional detail under the name, e.g. "August 2026 to August 2027" */
   description: string;
   quantity: number;
   rate_cents: number;
@@ -150,4 +153,13 @@ export interface InvoiceDocumentData {
     'business_name' | 'email' | 'phone' | 'tax_id' | 'logo_url' | 'currency' | 'date_format' | 'stripe_enabled'
   > &
     Address;
+}
+
+/** A saved item (product or service) offered in the invoice item picker. */
+export interface SavedItem {
+  id: string;
+  name: string;
+  description: string;
+  rate_cents: number;
+  tax_rate_id: string | null;
 }

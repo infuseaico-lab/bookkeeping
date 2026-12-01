@@ -33,8 +33,8 @@ describe('exports read back through the importers unchanged', () => {
     notes: 'Thanks', terms: 'Net 30',
   };
   const items = [
-    { invoice_id: 'i1', position: 1, description: 'Logo revisions', quantity: 1.5, rate_cents: 3333, tax_name: 'NY', tax_rate: 8.875, line_total_cents: 5000 },
-    { invoice_id: 'i1', position: 0, description: 'Brand workshop', quantity: 2, rate_cents: 5000, tax_name: 'GST', tax_rate: 10, line_total_cents: 10000 },
+    { invoice_id: 'i1', position: 1, name: 'Logo revisions', description: 'Round 2', quantity: 1.5, rate_cents: 3333, tax_name: 'NY', tax_rate: 8.875, line_total_cents: 5000 },
+    { invoice_id: 'i1', position: 0, name: 'Brand workshop', description: '', quantity: 2, rate_cents: 5000, tax_name: 'GST', tax_rate: 10, line_total_cents: 10000 },
   ];
 
   it('keeps a FreshBooks id when the record has one', () => {
@@ -53,7 +53,10 @@ describe('exports read back through the importers unchanged', () => {
     expect(rows).toHaveLength(2);
     const [p] = buildInvoicePreviews(rows, autoMap(INVOICE_FIELDS, h), { dateOrder: 'MDY', accountCurrency: 'USD', existingNumbers: new Set(), clients: [] });
     expect(p).toMatchObject({ invoice_number: 'INV-0042', issue_date: '2026-03-05', due_date: '2026-04-04', status: 'partial', po_number: 'PO-7', discount_percent: 10, amount_paid_cents: 5000 });
-    expect(p.lines.map((l) => l.description)).toEqual(['Brand workshop', 'Logo revisions']);
+    expect(p.lines.map((l) => [l.name, l.description])).toEqual([
+      ['Brand workshop', ''],
+      ['Logo revisions', 'Round 2'],
+    ]);
     expect(p.lines[1]).toMatchObject({ quantity: 1.5, rate_cents: 3333, tax_rate: 8.875, tax_name: 'NY' });
     expect(p.computed_total_cents).toBe(14799);
     expect(p.expected_total_cents).toBe(14799);

@@ -1,6 +1,6 @@
 /** Sample data for the demo build: a small design studio with a year of history, dated relative to today. */
 import { calcInvoice } from '../../shared/calc';
-import type { Account, Client, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, TaxRate } from '../../shared/types';
+import type { Account, Client, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, SavedItem, TaxRate } from '../../shared/types';
 
 export type ItemRow = InvoiceItem & { id: string; invoice_id: string };
 export interface DemoDb {
@@ -10,6 +10,7 @@ export interface DemoDb {
   invoices: Invoice[];
   invoice_items: ItemRow[];
   payments: (Payment & { account_id: string })[];
+  items: (SavedItem & { account_id: string })[];
 }
 
 let n = 0;
@@ -27,14 +28,14 @@ const token = () => Array.from({ length: 48 }, () => '0123456789abcdef'[Math.flo
 const CATALOG = [
   { d: 'Brand strategy workshop (half day)', q: [1], r: 180000, tax: false },
   { d: 'Logo and identity design', q: [1], r: 240000, tax: false },
-  { d: 'Website design, per page', q: [3, 4, 5, 6], r: 65000, tax: false },
+  { d: 'Website design, per page', q: [3, 4, 5, 6], r: 65000, tax: false, note: 'Home, services, about and contact' },
   { d: 'Front-end development', q: [8, 12, 16, 22.5], r: 12500, tax: false },
   { d: 'Copywriting', q: [4, 6, 9.5], r: 9500, tax: false },
-  { d: 'Monthly site maintenance', q: [1], r: 35000, tax: false },
+  { d: 'Monthly site maintenance', q: [1], r: 35000, tax: false, note: 'Updates, backups and uptime monitoring' },
   { d: 'Product photography, half day', q: [1], r: 90000, tax: false },
   { d: 'Printed business cards (500)', q: [1, 2], r: 14500, tax: true },
   { d: 'Large-format window decal', q: [1, 2], r: 32000, tax: true },
-] as const;
+] as { d: string; q: readonly number[]; r: number; tax: boolean; note?: string }[];
 
 export function seed(ownerId: string): DemoDb {
   const accountId = id('a0000000');
@@ -56,7 +57,7 @@ export function seed(ownerId: string): DemoDb {
     date_format: 'MMM D, YYYY',
     invoice_prefix: 'INV-',
     next_invoice_number: 1,
-    default_payment_terms: 'net_30',
+    default_payment_terms: 'due_on_receipt',
     default_notes: 'Thank you for your business!',
     default_terms: 'Payment due within the terms above. Bank transfer details on request.',
     stripe_enabled: true,
@@ -129,7 +130,8 @@ export function seed(ownerId: string): DemoDb {
       id: id('l0000000'),
       invoice_id: invId,
       position: pos,
-      description: c.d,
+      name: c.d,
+      description: c.note ?? '',
       quantity: pick(c.q),
       rate_cents: c.r,
       tax_rate_id: c.tax ? tax.id : null,
@@ -217,5 +219,14 @@ export function seed(ownerId: string): DemoDb {
   });
 
   account.next_invoice_number = invoices.length + 1;
-  return { accounts: [account], clients, tax_rates: taxRates, invoices, invoice_items: items, payments };
+  // The saved item list, as the app would have learned it from these invoices.
+  const savedItems = CATALOG.map((c) => ({
+    id: id('s0000000'),
+    account_id: accountId,
+    name: c.d,
+    description: '',
+    rate_cents: c.r,
+    tax_rate_id: c.tax ? tax.id : null,
+  }));
+  return { accounts: [account], clients, tax_rates: taxRates, invoices, invoice_items: items, payments, items: savedItems };
 }

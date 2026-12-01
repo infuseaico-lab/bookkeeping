@@ -169,6 +169,7 @@ export function mapFreshbooksStatus(raw: string): ImportedStatus {
 }
 
 export interface ImportLine {
+  name: string;
   description: string;
   quantity: number;
   rate_cents: number;
@@ -280,7 +281,9 @@ export function buildInvoicePreviews(
         const t2 = pct('tax2_percent', 'tax2_amount');
         const taxNames = [t1 ? cell(r, mapping.tax1_name) || 'Tax' : '', t2 ? cell(r, mapping.tax2_name) || 'Tax 2' : ''].filter(Boolean);
         const line: ImportLine = {
-          description: [name, desc].filter(Boolean).join(name && desc ? '\n' : '') || 'Item',
+          // A file with only a description column: that text is the item name.
+          name: name || desc || 'Item',
+          description: name ? desc : '',
           quantity: qty ?? 1,
           rate_cents: rate ?? (lineTotal !== null ? lineTotal : 0),
           tax_name: taxNames.join(' + '),
@@ -290,7 +293,7 @@ export function buildInvoicePreviews(
           line.quantity = 1; // only a line amount is known
         }
         if (line.rate_cents < 0 || line.quantity < 0) {
-          p.warnings.push(`Line "${line.description.slice(0, 30)}" has a negative amount; imported as 0. Use a discount instead.`);
+          p.warnings.push(`Line "${line.name.slice(0, 30)}" has a negative amount; imported as 0. Use a discount instead.`);
           line.rate_cents = Math.max(0, line.rate_cents);
           line.quantity = Math.max(0, line.quantity);
         }
@@ -307,7 +310,7 @@ export function buildInvoicePreviews(
     if (p.lines.length === 0) {
       if (p.expected_total_cents === null) p.errors.push('No line items or invoice total to import.');
       else {
-        p.lines.push({ description: `Imported from FreshBooks invoice ${p.invoice_number}`, quantity: 1, rate_cents: Math.max(0, p.expected_total_cents), tax_name: '', tax_rate: 0 });
+        p.lines.push({ name: `Invoice ${p.invoice_number}`, description: 'Imported from FreshBooks', quantity: 1, rate_cents: Math.max(0, p.expected_total_cents), tax_name: '', tax_rate: 0 });
         p.warnings.push('No line items in the file; imported as a single line for the invoice total.');
       }
     }
