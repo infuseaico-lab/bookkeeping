@@ -52,7 +52,7 @@ export default function InvoicesPage() {
   const rows = useMemo(() => baseRows?.filter((r) => matchesStatusFilter(r, status)) ?? null, [baseRows, status]);
 
   const totals = useMemo(() => {
-    const t = { total: 0, outstanding: 0, overdue: 0, paid: 0, n: { billed: 0, outstanding: 0, overdue: 0, received: 0 } };
+    const t = { total: 0, outstanding: 0, paid: 0, n: { billed: 0, outstanding: 0, received: 0 } };
     for (const r of baseRows ?? []) {
       if (STATUS_GROUPS.received.match(r)) {
         t.paid += Number(r.amount_paid_cents);
@@ -66,16 +66,12 @@ export default function InvoicesPage() {
         t.outstanding += Number(r.balance_cents);
         t.n.outstanding++;
       }
-      if (r.display_status === 'overdue') {
-        t.overdue += Number(r.balance_cents);
-        t.n.overdue++;
-      }
     }
     return t;
   }, [baseRows]);
 
   const count = (n: number) => `${n} invoice${n === 1 ? '' : 's'}`;
-  const toggleStatus = (v: StatusGroup | 'overdue') => setParam('status', status === v ? '' : v);
+  const toggleStatus = (v: StatusGroup) => setParam('status', status === v ? '' : v);
 
   const filtersActive = Boolean(status || clientId || from || to || search);
 
@@ -90,7 +86,7 @@ export default function InvoicesPage() {
         }
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
         <SummaryTile label="Invoiced" value={fmt.money(totals.total)} detail={count(totals.n.billed)} active={status === 'billed'} onClick={() => toggleStatus('billed')} />
         <SummaryTile
           label="Outstanding"
@@ -100,7 +96,6 @@ export default function InvoicesPage() {
           active={status === 'outstanding'}
           onClick={() => toggleStatus('outstanding')}
         />
-        <SummaryTile label="Overdue" value={fmt.money(totals.overdue)} tone="red" detail={count(totals.n.overdue)} active={status === 'overdue'} onClick={() => toggleStatus('overdue')} />
         <SummaryTile label="Paid" value={fmt.money(totals.paid)} tone="green" detail={count(totals.n.received)} active={status === 'received'} onClick={() => toggleStatus('received')} />
       </div>
 

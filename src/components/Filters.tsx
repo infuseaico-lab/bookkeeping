@@ -57,16 +57,16 @@ export function SummaryTile({
   const bar = tone === 'red' ? 'bg-rose-500' : tone === 'green' ? 'bg-emerald-500' : tone === 'amber' ? 'bg-amber-400' : 'bg-brand-400';
   const body = (
     <>
-      <span className={`absolute inset-y-4 left-0 w-1 rounded-r-full ${bar}`} aria-hidden />
+      <span className={`absolute inset-y-3 left-0 w-1 rounded-r-full sm:inset-y-4 ${bar}`} aria-hidden />
       <span className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-slate-500">{label}</span>
-        {active && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">Showing</span>}
+        <span className="truncate text-xs font-medium text-slate-500 sm:text-[13px]">{label}</span>
+        {active && <span className="hidden rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white sm:inline">Showing</span>}
       </span>
-      <span className={`figure-condensed mt-1.5 block text-[26px] font-semibold leading-none tracking-[-0.01em] sm:text-[30px] ${color}`}>{value}</span>
-      {detail && <span className="mt-1.5 block text-xs text-slate-500">{detail}</span>}
+      <span className={`figure-condensed mt-1.5 block truncate text-[19px] font-semibold leading-none tracking-[-0.01em] sm:text-[30px] ${color}`}>{value}</span>
+      {detail && <span className="mt-1.5 block truncate text-[11px] text-slate-500 sm:text-xs">{detail}</span>}
     </>
   );
-  const base = 'relative block w-full overflow-hidden rounded-2xl bg-surface px-5 py-4 text-left';
+  const base = 'relative block w-full min-w-0 overflow-hidden rounded-2xl bg-surface px-3 py-3 text-left sm:px-5 sm:py-4';
   if (!onClick) return <div className={`${base} ring-1 ring-ink-900/[0.07]`}>{body}</div>;
   return (
     <button
