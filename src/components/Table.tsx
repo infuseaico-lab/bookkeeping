@@ -1,16 +1,49 @@
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Icon, cx } from './ui';
 
+/** A column title you can click to sort by it; click again to reverse. */
 export function SortHeader({ label, active, dir, onClick, align = 'left', className }: { label: string; active: boolean; dir: 'asc' | 'desc'; onClick: () => void; align?: 'left' | 'right'; className?: string }) {
   return (
-    <th scope="col" className={cx('px-4 py-3 text-[13px] font-medium text-slate-500', align === 'right' ? 'text-right' : 'text-left', className)} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-      <button onClick={onClick} className={cx('inline-flex items-center gap-1 hover:text-slate-800', align === 'right' && 'flex-row-reverse', active && 'text-slate-800')}>
+    <th scope="col" className={cx('px-2 py-1.5 text-[13px] font-medium', align === 'right' ? 'text-right' : 'text-left', className)} aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        onClick={onClick}
+        title={`Sort by ${label.toLowerCase()}`}
+        className={cx(
+          'group inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 font-medium hover:bg-slate-100 hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500',
+          align === 'right' && 'flex-row-reverse',
+          active ? 'text-ink-900' : 'text-slate-500',
+        )}
+      >
         {label}
-        <Icon name={active && dir === 'desc' ? 'chevron-down' : 'chevron-up'} className={cx('h-3.5 w-3.5', !active && 'opacity-0')} />
+        <Icon
+          name={active && dir === 'asc' ? 'chevron-up' : 'chevron-down'}
+          className={cx('h-3.5 w-3.5 transition-opacity', active ? 'text-brand-600 opacity-100' : 'opacity-0 group-hover:opacity-60')}
+        />
       </button>
     </th>
   );
 }
+
+/**
+ * Sort state for a table. `descFirst` lists the columns that start largest / newest first
+ * (numbers and dates); the rest start A→Z. Sorting is stable, so ties keep the incoming order.
+ */
+export function useSort<K extends string, R>(rows: R[], initial: { key: K; desc: boolean }, descFirst: K[], compare: (key: K, a: R, b: R) => number) {
+  const [sort, setSort] = useState(initial);
+  const sortBy = (key: K) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: descFirst.includes(key) }));
+  const sorted = useMemo(() => {
+    const dir = sort.desc ? -1 : 1;
+    return [...rows].sort((a, b) => compare(sort.key, a, b) * dir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, sort]);
+  /** Props for <SortHeader> of one column. */
+  const header = (key: K) => ({ active: sort.key === key, dir: (sort.key === key && !sort.desc ? 'asc' : 'desc') as 'asc' | 'desc', onClick: () => sortBy(key) });
+  return { sorted, sort, sortBy, header };
+}
+
+/** Compare text the way people expect ("INV-2" before "INV-10", case-insensitive). */
+export const compareText = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').localeCompare(b ?? '', undefined, { sensitivity: 'base', numeric: true });
 
 export function Th({ children, align = 'left', className }: { children?: ReactNode; align?: 'left' | 'right'; className?: string }) {
   return <th scope="col" className={cx('px-4 py-3 text-[13px] font-medium text-slate-500', align === 'right' ? 'text-right' : 'text-left', className)}>{children}</th>;

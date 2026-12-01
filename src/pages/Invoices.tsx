@@ -279,7 +279,7 @@ export default function InvoicesPage() {
                 <Icon name="trash" className="h-4 w-4" /> Delete
               </Button>
             </SelectionBar>
-            <InvoiceTable rows={rows} selection={selection} />
+            <InvoiceTable rows={rows} selection={selection} sortable />
           </>
         )}
       </Card>

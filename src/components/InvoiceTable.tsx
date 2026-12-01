@@ -4,7 +4,8 @@ import type { InvoiceListRow, PaymentListRow } from '../lib/types';
 import { useFormat } from '../context/AuthContext';
 import { methodLabel } from '../../shared/format';
 import { StatusBadge } from './ui';
-import { Th } from './Table';
+import { SortHeader, Th, compareText, useSort } from './Table';
+import { STATUS_FILTERS } from '../lib/status';
 
 export interface RowSelection {
   selected: Set<string>;
@@ -12,9 +13,48 @@ export interface RowSelection {
   setAll: (ids: string[], on: boolean) => void;
 }
 
-export function InvoiceTable({ rows, showClient = true, compact = false, selection }: { rows: InvoiceListRow[]; showClient?: boolean; compact?: boolean; selection?: RowSelection }) {
+type InvoiceSortKey = 'number' | 'client' | 'issued' | 'due' | 'status' | 'total' | 'balance';
+// Status sorts in lifecycle order: Draft, Sent, Viewed, Partially paid, Paid, Overdue, Void.
+const statusRank = (s: string) => STATUS_FILTERS.indexOf(s as (typeof STATUS_FILTERS)[number]);
+function compareInvoices(key: InvoiceSortKey, a: InvoiceListRow, b: InvoiceListRow): number {
+  switch (key) {
+    case 'number':
+      return compareText(a.invoice_number, b.invoice_number);
+    case 'client':
+      return compareText(a.client_name, b.client_name);
+    case 'issued':
+      return a.issue_date.localeCompare(b.issue_date);
+    case 'due':
+      return a.due_date.localeCompare(b.due_date);
+    case 'status':
+      return statusRank(a.display_status) - statusRank(b.display_status);
+    case 'total':
+      return Number(a.total_cents) - Number(b.total_cents);
+    case 'balance':
+      return (a.status === 'void' ? -1 : Number(a.balance_cents)) - (b.status === 'void' ? -1 : Number(b.balance_cents));
+  }
+}
+
+export function InvoiceTable({
+  rows: input,
+  showClient = true,
+  compact = false,
+  selection,
+  sortable = false,
+}: {
+  rows: InvoiceListRow[];
+  showClient?: boolean;
+  compact?: boolean;
+  selection?: RowSelection;
+  /** Click column titles to sort. */
+  sortable?: boolean;
+}) {
   const fmt = useFormat();
   const navigate = useNavigate();
+  const { sorted, header } = useSort<InvoiceSortKey, InvoiceListRow>(input, { key: 'issued', desc: true }, ['issued', 'due', 'total', 'balance'], compareInvoices);
+  const rows = sortable ? sorted : input;
+  const H = ({ k, label, align, className }: { k: InvoiceSortKey; label: string; align?: 'left' | 'right'; className?: string }) =>
+    sortable ? <SortHeader label={label} align={align} className={className} {...header(k)} /> : <Th align={align} className={className}>{label}</Th>;
   const allOn = !!selection && rows.length > 0 && rows.every((r) => selection.selected.has(r.id));
   return (
     <div className="overflow-x-auto">
@@ -26,13 +66,13 @@ export function InvoiceTable({ rows, showClient = true, compact = false, selecti
                 <SelectBox checked={allOn} onChange={(on) => selection.setAll(rows.map((r) => r.id), on)} label="Select all invoices shown" />
               </th>
             )}
-            <Th>Invoice</Th>
-            {showClient && <Th className="hidden sm:table-cell">Client</Th>}
-            {!compact && <Th className="hidden md:table-cell">Issued</Th>}
-            {!compact && <Th className="hidden md:table-cell">Due</Th>}
-            <Th>Status</Th>
-            <Th align="right">Total</Th>
-            {!compact && <Th align="right" className="hidden lg:table-cell">Balance</Th>}
+            {H({ k: 'number', label: 'Invoice' })}
+            {showClient && H({ k: 'client', label: 'Client', className: 'hidden sm:table-cell' })}
+            {!compact && H({ k: 'issued', label: 'Issued', className: 'hidden md:table-cell' })}
+            {!compact && H({ k: 'due', label: 'Due', className: 'hidden md:table-cell' })}
+            {H({ k: 'status', label: 'Status' })}
+            {H({ k: 'total', label: 'Total', align: 'right' })}
+            {!compact && H({ k: 'balance', label: 'Balance', align: 'right', className: 'hidden lg:table-cell' })}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -67,31 +107,54 @@ export function InvoiceTable({ rows, showClient = true, compact = false, selecti
   );
 }
 
+type PaymentSortKey = 'date' | 'invoice' | 'client' | 'method' | 'amount';
+function comparePayments(key: PaymentSortKey, a: PaymentListRow, b: PaymentListRow): number {
+  switch (key) {
+    case 'date':
+      return a.payment_date.localeCompare(b.payment_date);
+    case 'invoice':
+      return compareText(a.invoice_number, b.invoice_number);
+    case 'client':
+      return compareText(a.client_name, b.client_name);
+    case 'method':
+      return compareText(methodLabel(a.method), methodLabel(b.method));
+    case 'amount':
+      return Number(a.amount_cents) - Number(b.amount_cents);
+  }
+}
+
 export function PaymentTable({
-  rows,
+  rows: input,
   showClient = true,
   showInvoice = true,
   compact = false,
   onRowClick,
+  sortable = false,
 }: {
   rows: PaymentListRow[];
   showClient?: boolean;
   showInvoice?: boolean;
   compact?: boolean;
   onRowClick?: (p: PaymentListRow) => void;
+  /** Click column titles to sort. */
+  sortable?: boolean;
 }) {
   const fmt = useFormat();
   const navigate = useNavigate();
+  const { sorted, header } = useSort<PaymentSortKey, PaymentListRow>(input, { key: 'date', desc: true }, ['date', 'amount'], comparePayments);
+  const rows = sortable ? sorted : input;
+  const H = ({ k, label, align, className }: { k: PaymentSortKey; label: string; align?: 'left' | 'right'; className?: string }) =>
+    sortable ? <SortHeader label={label} align={align} className={className} {...header(k)} /> : <Th align={align} className={className}>{label}</Th>;
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full">
         <thead className="border-y border-ink-900/[0.06] bg-paper/70">
           <tr>
-            <Th>Date</Th>
-            {showInvoice && <Th>Invoice</Th>}
-            {showClient && <Th className="hidden sm:table-cell">Client</Th>}
-            {!compact && <Th className="hidden md:table-cell">Method</Th>}
-            <Th align="right">Amount</Th>
+            {H({ k: 'date', label: 'Date' })}
+            {showInvoice && H({ k: 'invoice', label: 'Invoice' })}
+            {showClient && H({ k: 'client', label: 'Client', className: 'hidden sm:table-cell' })}
+            {!compact && H({ k: 'method', label: 'Method', className: 'hidden md:table-cell' })}
+            {H({ k: 'amount', label: 'Amount', align: 'right' })}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">

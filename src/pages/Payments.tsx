@@ -95,7 +95,7 @@ export default function PaymentsPage() {
         ) : rows.length === 0 ? (
           <EmptyState title={filtersActive ? 'No matching payments' : 'No payments yet'} message={filtersActive ? 'Try adjusting your filters.' : 'Payments you record or receive online appear here.'} />
         ) : (
-          <PaymentTable rows={rows} onRowClick={(p) => setModal({ open: true, payment: p })} />
+          <PaymentTable rows={rows} onRowClick={(p) => setModal({ open: true, payment: p })} sortable />
         )}
       </Card>
       <PaymentFormModal

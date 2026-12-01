@@ -139,11 +139,11 @@ export default function ClientDetailPage() {
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader title="Invoices" />
-            {invoices.length ? <InvoiceTable rows={invoices} showClient={false} /> : <EmptyState title="No invoices yet" />}
+            {invoices.length ? <InvoiceTable rows={invoices} showClient={false} sortable /> : <EmptyState title="No invoices yet" />}
           </Card>
           <Card>
             <CardHeader title="Payments" />
-            {payments.length ? <PaymentTable rows={payments} showClient={false} /> : <EmptyState title="No payments yet" />}
+            {payments.length ? <PaymentTable rows={payments} showClient={false} sortable /> : <EmptyState title="No payments yet" />}
           </Card>
         </div>
       </div>
