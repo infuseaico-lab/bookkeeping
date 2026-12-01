@@ -2,6 +2,7 @@ import { HttpError, appUrl, handler, json, requireEnv } from './_lib/env';
 import { loadInvoiceDocument, requireUser } from './_lib/supabase';
 import { renderInvoicePdf } from './_lib/pdf';
 import { formatDate, formatMoney } from '../../shared/format';
+import { amountDueNow } from '../../shared/calc';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,7 +37,9 @@ export default handler(async (req) => {
   const pdf = await renderInvoicePdf(doc);
   const link = `${appUrl(req)}/i/${inv.public_token}`;
   const biz = doc.business;
-  const amount = formatMoney(Number(doc.invoice.balance_cents), biz.currency);
+  const depositLeft = Math.max(0, Number(doc.invoice.deposit_cents ?? 0) - Number(doc.invoice.amount_paid_cents));
+  const amountLabel = depositLeft > 0 ? 'Deposit due now' : 'Amount due';
+  const amount = formatMoney(amountDueNow(Number(doc.invoice.balance_cents), Number(doc.invoice.deposit_cents ?? 0), Number(doc.invoice.amount_paid_cents)), biz.currency);
   const due = formatDate(doc.invoice.due_date, biz.date_format);
 
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0f172a">
@@ -47,7 +50,7 @@ export default handler(async (req) => {
       <p style="margin:0 0 20px;font-size:22px;font-weight:600">Invoice ${esc(doc.invoice.invoice_number)}</p>
       <div style="font-size:15px;line-height:1.6;white-space:pre-wrap">${esc(message)}</div>
       <table role="presentation" style="width:100%;margin:24px 0;background:#f8fafc;border-radius:8px" cellpadding="14"><tr>
-        <td style="font-size:13px;color:#64748b">Amount due<br><strong style="font-size:20px;color:#0f172a">${esc(amount)}</strong></td>
+        <td style="font-size:13px;color:#64748b">${amountLabel}<br><strong style="font-size:20px;color:#0f172a">${esc(amount)}</strong></td>
         <td style="font-size:13px;color:#64748b;text-align:right">Due date<br><strong style="font-size:15px;color:#0f172a">${esc(due)}</strong></td>
       </tr></table>
       <a href="${esc(link)}" style="display:inline-block;background:#1f5ad6;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;font-size:15px">View invoice${biz.stripe_enabled ? ' &amp; pay' : ''}</a>
@@ -64,7 +67,7 @@ export default handler(async (req) => {
       reply_to: biz.email && EMAIL_RE.test(biz.email) ? biz.email : undefined,
       subject,
       html,
-      text: `${message}\n\nAmount due: ${amount}\nDue date: ${due}\nView invoice: ${link}`,
+      text: `${message}\n\n${amountLabel}: ${amount}\nDue date: ${due}\nView invoice: ${link}`,
       attachments: [{ filename: `${doc.invoice.invoice_number.replace(/[^\w.-]+/g, '_')}.pdf`, content: Buffer.from(pdf).toString('base64') }],
     }),
   });

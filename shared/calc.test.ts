@@ -69,3 +69,20 @@ describe('parity with SQL recalc_invoice', () => {
     expect(t).toMatchObject({ subtotal: 15000, discount: 1500, tax: 1299, total: 14799 });
   });
 });
+
+import { amountDueNow, depositAmount } from './calc';
+
+describe('deposits', () => {
+  it('matches the database: percent of total, fixed capped at total', () => {
+    expect(depositAmount(100000, 'percent', 25, 0)).toBe(25000);
+    expect(depositAmount(14799, 'percent', 33.333, 0)).toBe(4933); // 4932.98 -> 4933
+    expect(depositAmount(100000, 'fixed', 0, 500000)).toBe(100000);
+    expect(depositAmount(100000, 'none', 50, 999)).toBe(0);
+  });
+  it('asks for the rest of the deposit first, then the balance', () => {
+    expect(amountDueNow(100000, 25000, 0)).toBe(25000);
+    expect(amountDueNow(90000, 25000, 10000)).toBe(15000);
+    expect(amountDueNow(75000, 25000, 25000)).toBe(75000);
+    expect(amountDueNow(100000, 0, 0)).toBe(100000);
+  });
+});

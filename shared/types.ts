@@ -78,6 +78,13 @@ export interface Invoice {
   discount_fixed_cents: number;
   notes: string;
   terms: string;
+  /** Partial payment requested up front. */
+  deposit_type: 'none' | 'percent' | 'fixed';
+  deposit_percent: number;
+  deposit_fixed_cents: number;
+  deposit_cents: number;
+  /** Client may choose how much to pay online. */
+  allow_partial_payments: boolean;
   subtotal_cents: number;
   discount_cents: number;
   tax_cents: number;

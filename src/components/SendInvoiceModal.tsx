@@ -22,10 +22,13 @@ export default function SendInvoiceModal({ open, invoice, onClose, onSent }: { o
   useEffect(() => {
     if (!open) return;
     const biz = account.business_name || 'us';
+    const depositLeft = Math.max(0, Number(invoice.deposit_cents ?? 0) - Number(invoice.amount_paid_cents));
     setTo(invoice.client_email ?? '');
     setSubject(`Invoice ${invoice.invoice_number} from ${biz}`);
     setMessage(
-      `Hi ${invoice.client_contact || invoice.client_name},\n\nHere is invoice ${invoice.invoice_number} for ${fmt.money(invoice.balance_cents)}, due ${fmt.date(invoice.due_date)}. You can view and download it using the link below; a PDF copy is attached.\n\nThank you for your business!\n${account.business_name}`,
+      `Hi ${invoice.client_contact || invoice.client_name},\n\nHere is invoice ${invoice.invoice_number} for ${fmt.money(invoice.balance_cents)}, due ${fmt.date(invoice.due_date)}.${
+        depositLeft > 0 ? ` A deposit of ${fmt.money(depositLeft)} is due now.` : ''
+      } You can view and download it using the link below; a PDF copy is attached.\n\nThank you for your business!\n${account.business_name}`,
     );
     setErrors({});
     setFormError(null);

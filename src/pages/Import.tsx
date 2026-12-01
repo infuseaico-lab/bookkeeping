@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { friendlyError } from '../lib/errors';
 import { normalize, parseCsv, type DateOrder } from '../../shared/import/parse';
@@ -38,7 +39,13 @@ interface ImportResult {
 }
 
 export default function ImportPage() {
-  const [tab, setTab] = useState<Tab>('clients');
+  const [params, setParams] = useSearchParams();
+  const fromUrl = params.get('tab') as Tab | null;
+  const [tab, setTabState] = useState<Tab>(fromUrl && ['clients', 'invoices', 'payments', 'export'].includes(fromUrl) ? fromUrl : 'clients');
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    setParams({ tab: t }, { replace: true });
+  };
   return (
     <>
       <PageHeader

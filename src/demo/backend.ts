@@ -4,7 +4,7 @@
  * database rules in supabase/migrations (status derivation, payment checks,
  * totals via the same calcInvoice formula). State resets on reload.
  */
-import { calcInvoice } from '../../shared/calc';
+import { calcInvoice, depositAmount } from '../../shared/calc';
 import type { Account, Client, Invoice, InvoiceItem, Payment, TaxRate } from '../../shared/types';
 import { seed } from './seed';
 
@@ -63,7 +63,14 @@ function recalc(inv: Invoice) {
     i.line_total_cents = t.lineTotals[n];
     i.tax_cents = t.lineTaxes[n];
   });
-  const next = { ...inv, subtotal_cents: t.subtotal, discount_cents: t.discount, tax_cents: t.tax, total_cents: t.total };
+  const next = {
+    ...inv,
+    subtotal_cents: t.subtotal,
+    discount_cents: t.discount,
+    tax_cents: t.tax,
+    total_cents: t.total,
+    deposit_cents: depositAmount(t.total, inv.deposit_type ?? 'none', Number(inv.deposit_percent ?? 0), Number(inv.deposit_fixed_cents ?? 0)),
+  };
   next.amount_paid_cents = db.payments.filter((p) => p.invoice_id === inv.id).reduce((s, p) => s + Number(p.amount_cents), 0);
   deriveStatus(next);
   Object.assign(inv, next);
@@ -316,9 +323,10 @@ function remove(table: string, rows: Row[]) {
       throw new PgError('23503', 'update or delete on table "clients" violates foreign key constraint "invoices_client_id_fkey" on table "invoices"', 409);
     db.clients = db.clients.filter((c) => !ids.has(c.id));
   } else if (table === 'invoices') {
-    const drafts = new Set(rows.filter((r) => r.status === 'draft').map((r) => r.id)); // RLS: only drafts
-    db.invoices = db.invoices.filter((i) => !drafts.has(i.id));
-    db.invoice_items = db.invoice_items.filter((i) => !drafts.has(i.invoice_id));
+    // Items and payments are deleted with the invoice (ON DELETE CASCADE).
+    db.invoices = db.invoices.filter((i) => !ids.has(i.id));
+    db.invoice_items = db.invoice_items.filter((i) => !ids.has(i.invoice_id));
+    db.payments = db.payments.filter((p) => !ids.has(p.invoice_id));
   } else if (table === 'payments') {
     const affected = new Set(rows.map((r) => r.invoice_id));
     db.payments = db.payments.filter((p) => !ids.has(p.id));
@@ -349,6 +357,10 @@ function saveInvoice(p: Row): string {
     discount_fixed_cents: Number(p.discount_fixed_cents ?? 0),
     notes: String(p.notes ?? ''),
     terms: String(p.terms ?? ''),
+    deposit_type: (p.deposit_type ?? 'none') as Invoice['deposit_type'],
+    deposit_percent: Number(p.deposit_percent ?? 0),
+    deposit_fixed_cents: Number(p.deposit_fixed_cents ?? 0),
+    allow_partial_payments: Boolean(p.allow_partial_payments),
   };
 
   let inv: Invoice;
@@ -363,6 +375,7 @@ function saveInvoice(p: Row): string {
         discount_cents: 0,
         tax_cents: 0,
         total_cents: 0,
+        deposit_cents: 0,
         amount_paid_cents: 0,
         balance_cents: 0,
         status: 'draft',
@@ -412,6 +425,16 @@ function rpc(name: string, args: Row): unknown {
   switch (name) {
     case 'save_invoice':
       return saveInvoice(args.p as Row);
+    case 'delete_client': {
+      const id = String(args.p_client_id);
+      const owned = db.invoices.filter((i) => i.client_id === id);
+      if (owned.length && !args.p_with_invoices)
+        throw new PgError('23503', 'update or delete on table "clients" violates foreign key constraint "invoices_client_id_fkey" on table "invoices"', 409);
+      remove('invoices', owned as unknown as Row[]);
+      if (!db.clients.some((c) => c.id === id)) throw new PgError('P0002', 'Client not found');
+      db.clients = db.clients.filter((c) => c.id !== id);
+      return null;
+    }
     case 'get_public_invoice':
       return publicInvoice(String(args.p_token));
     case 'mark_invoice_viewed': {

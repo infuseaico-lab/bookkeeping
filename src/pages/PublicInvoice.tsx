@@ -4,7 +4,9 @@ import { IS_DEMO } from '../lib/demo';
 import { supabase } from '../lib/supabase';
 import type { InvoiceDocumentData } from '../lib/types';
 import { callFunction, downloadInvoicePdf } from '../lib/invoiceActions';
-import { formatMoney } from '../../shared/format';
+import { formatDate, formatMoney } from '../../shared/format';
+import { amountDueNow } from '../../shared/calc';
+import { parseMoney } from '../lib/money';
 import InvoiceDocument from '../components/InvoiceDocument';
 import { Button, Icon, PageLoader } from '../components/ui';
 
@@ -16,7 +18,10 @@ export default function PublicInvoicePage() {
   const [error, setError] = useState<string | null>(null);
   const viewedRef = useRef(false);
   const navigate = useNavigate();
-  const paymentResult = params.get('payment');
+  const [paymentResult, setPaymentResult] = useState(params.get('payment'));
+  const [customOpen, setCustomOpen] = useState(false);
+  const [custom, setCustom] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data: d, error: err } = await supabase.rpc('get_public_invoice', { p_token: token });
@@ -58,16 +63,40 @@ export default function PublicInvoicePage() {
   const inv = data.invoice;
   const canPay = data.business.stripe_enabled && inv.status !== 'void' && inv.status !== 'draft' && Number(inv.balance_cents) > 0;
 
-  const pay = async () => {
+  const money = (c: number) => formatMoney(c, data.business.currency);
+  const balance = Number(inv.balance_cents);
+  const paid = Number(inv.amount_paid_cents);
+  const depositLeft = Math.max(0, Number(inv.deposit_cents ?? 0) - paid);
+  const dueNow = amountDueNow(balance, Number(inv.deposit_cents ?? 0), paid);
+  const MIN_CARD = 50; // card processors won't take tiny charges
+
+  const pay = async (amountCents: number) => {
     setBusy('pay');
     setError(null);
     try {
-      const { url } = await callFunction<{ url: string }>('create-checkout', { token }, false);
-      window.location.href = url;
+      const res = await callFunction<{ url?: string; simulated?: boolean }>('create-checkout', { token, amount_cents: amountCents }, false);
+      if (res.simulated) {
+        // Demo: the payment was recorded without a card processor.
+        await load();
+        setPaymentResult('success');
+        setCustomOpen(false);
+        setCustom('');
+        setBusy(null);
+        return;
+      }
+      window.location.href = res.url!;
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
     }
+  };
+
+  const payCustom = () => {
+    const cents = parseMoney(custom);
+    if (cents === null || cents < MIN_CARD) return setCustomError(`Enter at least ${money(MIN_CARD)}.`);
+    if (cents > balance) return setCustomError(`That's more than the ${money(balance)} balance.`);
+    setCustomError(null);
+    void pay(cents);
   };
 
   const pdf = async () => {
@@ -98,13 +127,74 @@ export default function PublicInvoicePage() {
             <Button variant="secondary" onClick={pdf} loading={busy === 'pdf'}>
               <Icon name="download" className="h-4 w-4" /> Download PDF
             </Button>
-            {canPay && (
-              <Button onClick={pay} loading={busy === 'pay'}>
-                Pay {formatMoney(Number(inv.balance_cents), data.business.currency)} now
-              </Button>
-            )}
           </div>
         </div>
+        {canPay && (
+          <section className="no-print mb-4 rounded-2xl bg-white p-5 ring-1 ring-slate-200 sm:p-6" aria-label="Pay this invoice">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-sm text-slate-500">{depositLeft > 0 ? 'Deposit due now' : 'Amount due'}</p>
+                <p className="figure-condensed mt-1 text-4xl text-ink-900">{money(dueNow)}</p>
+                {depositLeft > 0 && (
+                  <p className="mt-1 text-sm text-slate-500">
+                    The remaining {money(balance - dueNow)} is due by {formatDate(inv.due_date, data.business.date_format)}.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {depositLeft > 0 && (
+                  <Button variant="secondary" onClick={() => void pay(balance)} disabled={busy === 'pay'}>
+                    Pay full balance, {money(balance)}
+                  </Button>
+                )}
+                <Button onClick={() => void pay(dueNow)} loading={busy === 'pay'}>
+                  {depositLeft > 0 ? `Pay deposit, ${money(dueNow)}` : `Pay ${money(dueNow)}`}
+                </Button>
+              </div>
+            </div>
+            {inv.allow_partial_payments && (
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                {customOpen ? (
+                  <form
+                    className="flex flex-col gap-2 sm:flex-row sm:items-start"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      payCustom();
+                    }}
+                    noValidate
+                  >
+                    <div className="sm:w-56">
+                      <label htmlFor="custom-amount" className="sr-only">
+                        Amount to pay
+                      </label>
+                      <input
+                        id="custom-amount"
+                        inputMode="decimal"
+                        autoFocus
+                        placeholder={`Amount, up to ${money(balance)}`}
+                        value={custom}
+                        onChange={(e) => setCustom(e.target.value)}
+                        aria-invalid={!!customError}
+                        className="block w-full rounded-[10px] border-0 bg-white px-3 py-2.5 text-sm text-ink-900 ring-1 ring-inset ring-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                      {customError && <p className="mt-1 text-xs font-medium text-rose-600">{customError}</p>}
+                    </div>
+                    <Button type="submit" loading={busy === 'pay'}>
+                      Pay this amount
+                    </Button>
+                    <Button variant="ghost" onClick={() => setCustomOpen(false)}>
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
+                  <button onClick={() => setCustomOpen(true)} className="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                    Pay a different amount
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
         {paymentResult === 'success' && (
           <div className="no-print mb-4 rounded-xl bg-emerald-50 px-5 py-4 text-sm text-emerald-800 ring-1 ring-emerald-200">
             <strong>Thank you!</strong> Your payment was received{Number(inv.balance_cents) > 0 ? ' and is being processed. This page will update shortly.' : '.'}

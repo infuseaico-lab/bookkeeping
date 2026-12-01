@@ -7,14 +7,17 @@ import type { InvoiceListRow } from '../lib/types';
 import { sanitizeSearch, useClientOptions } from '../lib/useClientOptions';
 import { useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
-import { InvoiceTable } from '../components/InvoiceTable';
+import { InvoiceTable, SelectionBar, useRowSelection } from '../components/InvoiceTable';
 import { ClientFilter, FilterDate, FilterSelect, SummaryTile } from '../components/Filters';
 import { SearchInput } from '../components/Table';
 import { Button, ButtonLink, Card, EmptyState, Icon, PageHeader, PageLoader } from '../components/ui';
 
 export default function InvoicesPage() {
   const fmt = useFormat();
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
+  const selection = useRowSelection();
+  const [deleting, setDeleting] = useState(false);
+  const [reload, setReload] = useState(0);
   const clients = useClientOptions();
   const [params, setParams] = useSearchParams();
   // Invoices matching client, date and search. The Status filter is applied on top, in the page,
@@ -47,7 +50,7 @@ export default function InvoicesPage() {
       setBaseRows((data as InvoiceListRow[]) ?? []);
     }, 200);
     return () => clearTimeout(handle);
-  }, [clientId, from, to, search, toast]);
+  }, [clientId, from, to, search, toast, reload]);
 
   const rows = useMemo(() => baseRows?.filter((r) => matchesStatusFilter(r, status)) ?? null, [baseRows, status]);
 
@@ -70,6 +73,44 @@ export default function InvoicesPage() {
     return t;
   }, [baseRows]);
 
+  const selectedRows = (rows ?? []).filter((r) => selection.selected.has(r.id));
+
+  const deleteSelected = async () => {
+    const n = selectedRows.length;
+    const withPayments = selectedRows.filter((r) => Number(r.amount_paid_cents) > 0);
+    const paidCents = withPayments.reduce((s, r) => s + Number(r.amount_paid_cents), 0);
+    const ok = await confirm({
+      title: `Delete ${n} invoice${n === 1 ? '' : 's'}?`,
+      message: (
+        <>
+          <p>
+            {selectedRows
+              .slice(0, 6)
+              .map((r) => r.invoice_number)
+              .join(', ')}
+            {n > 6 ? ` and ${n - 6} more` : ''} will be permanently deleted with their line items.
+          </p>
+          {withPayments.length > 0 && (
+            <p className="mt-2 font-medium text-rose-700">
+              {withPayments.length} of them have payments ({fmt.money(paidCents)} in total), which will be deleted too.
+            </p>
+          )}
+          <p className="mt-2">This can’t be undone.</p>
+        </>
+      ),
+      confirmLabel: `Delete ${n} invoice${n === 1 ? '' : 's'}`,
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    const { error } = await supabase.from('invoices').delete().in('id', selectedRows.map((r) => r.id));
+    setDeleting(false);
+    if (error) return toast(friendlyError(error), 'error');
+    toast(`${n} invoice${n === 1 ? '' : 's'} deleted`);
+    selection.clear();
+    setReload((x) => x + 1);
+  };
+
   const count = (n: number) => `${n} invoice${n === 1 ? '' : 's'}`;
   const toggleStatus = (v: StatusGroup) => setParam('status', status === v ? '' : v);
 
@@ -80,9 +121,14 @@ export default function InvoicesPage() {
       <PageHeader
         title="Invoices"
         actions={
-          <ButtonLink to="/invoices/new">
-            <Icon name="plus" className="h-4 w-4" /> New invoice
-          </ButtonLink>
+          <>
+            <ButtonLink to="/import?tab=invoices" variant="secondary">
+              <Icon name="download" className="h-4 w-4 rotate-180" /> Import
+            </ButtonLink>
+            <ButtonLink to="/invoices/new">
+              <Icon name="plus" className="h-4 w-4" /> New invoice
+            </ButtonLink>
+          </>
         }
       />
 
@@ -155,7 +201,14 @@ export default function InvoicesPage() {
             <EmptyState title="No invoices yet" message="Create your first invoice to get paid." action={<ButtonLink to="/invoices/new">New invoice</ButtonLink>} />
           )
         ) : (
-          <InvoiceTable rows={rows} />
+          <>
+            <SelectionBar count={selectedRows.length} noun={['invoice', 'invoices']} onClear={selection.clear}>
+              <Button size="sm" variant="danger" onClick={deleteSelected} loading={deleting}>
+                <Icon name="trash" className="h-4 w-4" /> Delete
+              </Button>
+            </SelectionBar>
+            <InvoiceTable rows={rows} selection={selection} />
+          </>
         )}
       </Card>
     </>

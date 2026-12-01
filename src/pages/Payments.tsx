@@ -10,7 +10,7 @@ import { useUI } from '../context/UIContext';
 import { PaymentTable } from '../components/InvoiceTable';
 import PaymentFormModal from '../components/PaymentFormModal';
 import { ClientFilter, FilterDate, FilterSelect, SummaryTile } from '../components/Filters';
-import { Button, Card, EmptyState, Icon, PageHeader, PageLoader } from '../components/ui';
+import { Button, ButtonLink, Card, EmptyState, Icon, PageHeader, PageLoader } from '../components/ui';
 
 export default function PaymentsPage() {
   const fmt = useFormat();
@@ -55,9 +55,14 @@ export default function PaymentsPage() {
       <PageHeader
         title="Payments"
         actions={
-          <Button onClick={() => setModal({ open: true, payment: null })}>
-            <Icon name="plus" className="h-4 w-4" /> Record payment
-          </Button>
+          <>
+            <ButtonLink to="/import?tab=payments" variant="secondary">
+              <Icon name="download" className="h-4 w-4 rotate-180" /> Import
+            </ButtonLink>
+            <Button onClick={() => setModal({ open: true, payment: null })}>
+              <Icon name="plus" className="h-4 w-4" /> Record payment
+            </Button>
+          </>
         }
       />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

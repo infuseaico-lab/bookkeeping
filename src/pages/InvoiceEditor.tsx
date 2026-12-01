@@ -6,7 +6,7 @@ import { centsToInput, parseDecimal, parseMoney } from '../lib/money';
 import { dueDateForTerms, todayISO } from '../lib/dates';
 import { clientDisplayName } from '../lib/status';
 import type { Client, Invoice, InvoiceItem, PaymentTerms, TaxRate } from '../lib/types';
-import { calcInvoice, type DiscountType } from '../../shared/calc';
+import { calcInvoice, depositAmount, type DepositType, type DiscountType } from '../../shared/calc';
 import { PAYMENT_TERMS } from '../../shared/format';
 import { useAccount, useAuth, useFormat } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
@@ -34,6 +34,10 @@ interface FormState {
   discount_value: string;
   notes: string;
   terms: string;
+  /** Partial payment requested up front */
+  deposit_type: DepositType;
+  deposit_value: string;
+  allow_partial_payments: boolean;
 }
 
 type Errors = Partial<Record<keyof FormState | 'items', string>> & { lines?: Record<string, Partial<Record<'description' | 'quantity' | 'rate', string>>> };
@@ -70,6 +74,9 @@ function InvoiceEditorPage() {
     po_number: '',
     discount_type: 'none',
     discount_value: '',
+    deposit_type: 'none',
+    deposit_value: '',
+    allow_partial_payments: false,
     notes: account.default_notes,
     terms: account.default_terms,
   }));
@@ -112,6 +119,10 @@ function InvoiceEditorPage() {
           discount_type: src.discount_type,
           discount_value:
             src.discount_type === 'percent' ? String(Number(src.discount_percent)) : src.discount_type === 'fixed' ? centsToInput(Number(src.discount_fixed_cents)) : '',
+          deposit_type: src.deposit_type ?? 'none',
+          deposit_value:
+            src.deposit_type === 'percent' ? String(Number(src.deposit_percent)) : src.deposit_type === 'fixed' ? centsToInput(Number(src.deposit_fixed_cents)) : '',
+          allow_partial_payments: Boolean(src.allow_partial_payments),
           notes: src.notes,
           terms: src.terms,
         }));
@@ -164,6 +175,16 @@ function InvoiceEditorPage() {
 
   const totals = useMemo(() => calcInvoice(parsed, discount), [parsed, discount]);
   const amountPaid = existing ? Number(existing.amount_paid_cents) : 0;
+  const deposit = useMemo(
+    () =>
+      depositAmount(
+        totals.total,
+        form.deposit_type,
+        form.deposit_type === 'percent' ? (parseDecimal(form.deposit_value) ?? 0) : 0,
+        form.deposit_type === 'fixed' ? (parseMoney(form.deposit_value) ?? 0) : 0,
+      ),
+    [totals.total, form.deposit_type, form.deposit_value],
+  );
 
   // ----- form helpers -----
   const setField = <K extends keyof FormState>(k: K, v: FormState[K]) => {
@@ -227,6 +248,15 @@ function InvoiceEditorPage() {
       if (c === null || c < 0) e.discount_value = 'Enter a valid amount.';
     }
 
+    if (form.deposit_type === 'percent') {
+      const p = parseDecimal(form.deposit_value);
+      if (p === null || p <= 0 || p > 100) e.deposit_value = 'Enter a percent between 1 and 100.';
+    } else if (form.deposit_type === 'fixed') {
+      const c = parseMoney(form.deposit_value);
+      if (c === null || c <= 0) e.deposit_value = 'Enter an amount greater than zero.';
+      else if (c > totals.total) e.deposit_value = `Can't be more than the invoice total of ${fmt.money(totals.total)}.`;
+    }
+
     if (totals.total < amountPaid) e.items = `Total can't be less than the ${fmt.money(amountPaid)} already paid on this invoice.`;
 
     const hasLineErrors = Object.keys(e.lines!).length > 0;
@@ -267,6 +297,10 @@ function InvoiceEditorPage() {
       discount_fixed_cents: discount.fixed_cents,
       notes: form.notes,
       terms: form.terms,
+      deposit_type: form.deposit_type,
+      deposit_percent: form.deposit_type === 'percent' ? (parseDecimal(form.deposit_value) ?? 0) : 0,
+      deposit_fixed_cents: form.deposit_type === 'fixed' ? (parseMoney(form.deposit_value) ?? 0) : 0,
+      allow_partial_payments: form.allow_partial_payments,
       items,
     };
     const { data, error } = await supabase.rpc('save_invoice', { p: payload });
@@ -428,6 +462,40 @@ function InvoiceEditorPage() {
           <Card className="space-y-4 p-5 sm:p-6">
             <Textarea label="Notes" rows={3} value={form.notes} onChange={(e) => setField('notes', e.target.value)} hint="Shown on the invoice." />
             <Textarea label="Terms" rows={3} value={form.terms} onChange={(e) => setField('terms', e.target.value)} />
+            <div className="border-t border-slate-100 pt-4">
+              <h3 className="text-[15px] font-semibold text-ink-900">Partial payment</h3>
+              <p className="mt-0.5 text-sm text-slate-500">Ask for part of the total up front, or let the client decide how much to pay online.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Select label="Request up front" value={form.deposit_type} onChange={(e) => setField('deposit_type', e.target.value as DepositType)}>
+                  <option value="none">Nothing (full amount)</option>
+                  <option value="percent">A percent of the total</option>
+                  <option value="fixed">A fixed amount</option>
+                </Select>
+                {form.deposit_type !== 'none' && (
+                  <Input
+                    label={form.deposit_type === 'percent' ? 'Percent' : `Amount (${fmt.currency})`}
+                    inputMode="decimal"
+                    value={form.deposit_value}
+                    onChange={(e) => setField('deposit_value', e.target.value)}
+                    error={errors.deposit_value}
+                    placeholder={form.deposit_type === 'percent' ? '50' : '0.00'}
+                    hint={deposit > 0 ? `Client is asked to pay ${fmt.money(deposit)} first.` : undefined}
+                  />
+                )}
+              </div>
+              <label className="mt-3 flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600"
+                  checked={form.allow_partial_payments}
+                  onChange={(e) => setField('allow_partial_payments', e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium text-ink-900">Let the client choose how much to pay online</span>
+                  <span className="block text-slate-500">They can pay any amount up to the balance, in as many payments as they like.</span>
+                </span>
+              </label>
+            </div>
           </Card>
 
           <Card className="p-5 sm:p-6">
@@ -459,6 +527,7 @@ function InvoiceEditorPage() {
               <div className={cx('rounded-lg bg-slate-50 px-3 py-2', amountPaid > 0 ? '' : 'mt-1')}>
                 <Row label="Balance due" value={fmt.money(totals.total - amountPaid)} strong />
               </div>
+              {deposit > 0 && <Row label={form.deposit_type === 'percent' ? `Deposit requested (${parseDecimal(form.deposit_value) ?? 0}%)` : 'Deposit requested'} value={fmt.money(deposit)} />}
             </dl>
           </Card>
         </div>

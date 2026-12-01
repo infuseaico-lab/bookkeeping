@@ -147,8 +147,9 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Set on body itself: hosts such as the demo viewer give body its own font, which would win over html's. */
   body {
-    @apply bg-paper text-ink-900 antialiased;
+    @apply bg-paper font-sans text-base text-ink-900 antialiased;
   }
   h1,
   h2,

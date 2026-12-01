@@ -71,5 +71,21 @@ async function demoFunction<T>(name: string, body: unknown): Promise<T> {
     await supabase.from('invoices').update({ sent_at: new Date().toISOString() }).eq('id', invoice_id).is('sent_at', null);
     return { ok: true } as T;
   }
-  throw new Error('Card payments are turned off in the demo.');
+  if (name === 'create-checkout') {
+    // No card processor in the demo: record the payment as if the card went through.
+    const { token, amount_cents } = body as { token: string; amount_cents: number };
+    const { data } = await supabase.rpc('get_public_invoice', { p_token: token });
+    const invoiceId = (data as { invoice?: { id: string } } | null)?.invoice?.id;
+    if (!invoiceId) throw new Error('Invoice not found.');
+    const { error } = await supabase.from('payments').insert({
+      invoice_id: invoiceId,
+      amount_cents,
+      method: 'credit_card',
+      payment_date: new Date().toISOString().slice(0, 10),
+      notes: 'Paid online (simulated in the demo)',
+    });
+    if (error) throw new Error(error.message);
+    return { simulated: true } as T;
+  }
+  throw new Error('Not available in the demo.');
 }

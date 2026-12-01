@@ -2,11 +2,16 @@ import type { InvoiceDocumentData } from '../lib/types';
 import { formatAddress, clientDisplayName } from '../lib/status';
 import { formatDate, formatMoney, methodLabel } from '../../shared/format';
 import { StatusBadge } from './ui';
+import { amountDueNow } from '../../shared/calc';
 
 /** The invoice as the client sees it. Used by the invoice detail page and the public page. */
 export default function InvoiceDocument({ data }: { data: InvoiceDocumentData }) {
   const { invoice: inv, items, business: biz, client, payments } = data;
   const money = (c: number) => formatMoney(Number(c), biz.currency);
+  const isVoid = inv.status === 'void';
+  const deposit = Number(inv.deposit_cents ?? 0);
+  const depositLeft = Math.max(0, deposit - Number(inv.amount_paid_cents));
+  const dueNow = isVoid ? 0 : amountDueNow(Number(inv.balance_cents), deposit, Number(inv.amount_paid_cents));
   const date = (d: string) => formatDate(d, biz.date_format);
   const clientName = clientDisplayName(client);
   const contact = `${client.first_name} ${client.last_name}`.trim();
@@ -52,8 +57,9 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           {inv.po_number && <Meta label="PO / Reference" value={inv.po_number} />}
         </div>
         <div className="sm:text-right">
-          <p className="text-[13px] font-medium text-slate-500">Amount due</p>
-          <p className="figure-condensed mt-1 text-[40px] font-semibold leading-none text-ink-900">{inv.status === 'void' ? money(0) : money(inv.balance_cents)}</p>
+          <p className="text-[13px] font-medium text-slate-500">{depositLeft > 0 && !isVoid ? 'Deposit due now' : 'Amount due'}</p>
+          <p className="figure-condensed mt-1 text-[40px] font-semibold leading-none text-ink-900">{money(dueNow)}</p>
+          {depositLeft > 0 && !isVoid && <p className="mt-1.5 text-[13px] text-slate-500">of {money(inv.balance_cents)} balance</p>}
         </div>
       </div>
 
@@ -92,6 +98,12 @@ export default function InvoiceDocument({ data }: { data: InvoiceDocumentData })
           <div className="border-t border-slate-200 pt-1.5">
             <TotalRow label="Total" value={money(inv.total_cents)} strong />
           </div>
+          {deposit > 0 && (
+            <TotalRow
+              label={`${inv.deposit_type === 'percent' ? `Deposit requested (${Number(inv.deposit_percent)}%)` : 'Deposit requested'}${depositLeft === 0 ? ', paid' : ''}`}
+              value={money(deposit)}
+            />
+          )}
           {Number(inv.amount_paid_cents) > 0 && <TotalRow label="Amount paid" value={`−${money(inv.amount_paid_cents)}`} />}
           <div className="rounded-xl bg-brand-50 px-3 py-2.5 text-brand-900">
             <TotalRow label="Balance due" value={inv.status === 'void' ? money(0) : money(inv.balance_cents)} strong />

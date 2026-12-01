@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import type { InvoiceDocumentData } from '../../../shared/types';
 import { formatDate, formatMoney, methodLabel } from '../../../shared/format';
+import { amountDueNow } from '../../../shared/calc';
 
 const PAGE_W = 612; // US Letter
 const PAGE_H = 792;
@@ -164,8 +165,13 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
     my -= 32;
   }
 
-  text('AMOUNT DUE', R, top, { size: 7.5, f: bold, color: MUTED, align: 'right' });
-  text(money(inv.status === 'void' ? 0 : inv.balance_cents, cur), R, top - 22, { size: 18, f: bold, align: 'right' });
+  const isVoid = inv.status === 'void';
+  const deposit = Number(inv.deposit_cents ?? 0);
+  const depositLeft = isVoid ? 0 : Math.max(0, deposit - Number(inv.amount_paid_cents));
+  const dueNow = isVoid ? 0 : amountDueNow(Number(inv.balance_cents), deposit, Number(inv.amount_paid_cents));
+  text(depositLeft > 0 ? 'DEPOSIT DUE NOW' : 'AMOUNT DUE', R, top, { size: 7.5, f: bold, color: MUTED, align: 'right' });
+  text(money(dueNow, cur), R, top - 22, { size: 18, f: bold, align: 'right' });
+  if (depositLeft > 0) text(`of ${money(inv.balance_cents, cur)} balance`, R, top - 36, { size: 8.5, color: MUTED, align: 'right' });
 
   y = Math.min(y, my) - 16;
 
@@ -213,6 +219,8 @@ export async function renderInvoicePdf(data: InvoiceDocumentData): Promise<Uint8
     totals.push([inv.discount_type === 'percent' ? `Discount (${Number(inv.discount_percent)}%)` : 'Discount', `-${money(inv.discount_cents, cur)}`, false]);
   if (Number(inv.tax_cents) > 0) totals.push(['Tax', money(inv.tax_cents, cur), false]);
   totals.push(['Total', money(inv.total_cents, cur), true]);
+  if (deposit > 0)
+    totals.push([`Deposit requested${inv.deposit_type === 'percent' ? ` (${Number(inv.deposit_percent)}%)` : ''}${depositLeft === 0 ? ', paid' : ''}`, money(deposit, cur), false]);
   if (Number(inv.amount_paid_cents) > 0) totals.push(['Amount paid', `-${money(inv.amount_paid_cents, cur)}`, false]);
   totals.push(['Balance due', money(inv.status === 'void' ? 0 : inv.balance_cents, cur), true]);
 

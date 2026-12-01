@@ -1,15 +1,18 @@
 import { HttpError, appUrl, handler, json } from './_lib/env';
 import { adminClient, loadInvoiceDocument } from './_lib/supabase';
 import { stripe } from './_lib/stripe';
+import { amountDueNow } from '../../shared/calc';
 
 /**
- * POST /.netlify/functions/create-checkout   Body: { token }
- * Creates a Stripe Checkout Session for the invoice's current balance.
+ * POST /.netlify/functions/create-checkout   Body: { token, amount_cents? }
+ * Creates a Stripe Checkout Session. Without amount_cents it charges the balance. With it, the
+ * amount must be the full balance or the deposit still due, unless the invoice allows partial payments.
+ * The webhook records whatever Stripe actually collected.
  * Public: the unguessable invoice token is the credential.
  */
 export default handler(async (req) => {
   if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-  const body = (await req.json().catch(() => null)) as { token?: string } | null;
+  const body = (await req.json().catch(() => null)) as { token?: string; amount_cents?: number } | null;
   const token = String(body?.token ?? '');
 
   // Service role so we never expose drafts and always read the live balance.
@@ -20,7 +23,14 @@ export default handler(async (req) => {
   if (inv.status === 'void') throw new HttpError(400, 'This invoice has been voided.');
   const balance = Number(inv.balance_cents);
   if (balance <= 0) throw new HttpError(400, 'This invoice is already paid.');
-  if (balance < 50) throw new HttpError(400, 'The remaining balance is too small to pay by card.');
+  const dueNow = amountDueNow(balance, Number(inv.deposit_cents ?? 0), Number(inv.amount_paid_cents));
+  const amount = body?.amount_cents === undefined || body?.amount_cents === null ? balance : Math.round(Number(body.amount_cents));
+  if (!Number.isFinite(amount) || amount < 50) throw new HttpError(400, 'The amount is too small to pay by card.');
+  if (amount > balance) throw new HttpError(400, 'That is more than the balance due.');
+  if (!inv.allow_partial_payments && amount !== balance && amount !== dueNow) {
+    throw new HttpError(400, 'This invoice can only be paid in full or by its deposit.');
+  }
+  const kind = amount === balance ? '' : amount === dueNow && dueNow < balance ? ' (deposit)' : ' (partial payment)';
 
   const base = appUrl(req);
   const email = doc.client.email?.trim();
@@ -31,9 +41,9 @@ export default handler(async (req) => {
         quantity: 1,
         price_data: {
           currency: doc.business.currency.toLowerCase(),
-          unit_amount: balance,
+          unit_amount: amount,
           product_data: {
-            name: `Invoice ${inv.invoice_number}`,
+            name: `Invoice ${inv.invoice_number}${kind}`,
             description: doc.business.business_name ? `Payment to ${doc.business.business_name}` : undefined,
           },
         },

@@ -68,3 +68,22 @@ export function calcInvoice(lines: CalcLine[], discount: CalcDiscount): InvoiceT
 
   return { lineTotals, lineTaxes, subtotal, discount: disc, tax, total: subtotal - disc + tax };
 }
+
+export type DepositType = 'none' | 'percent' | 'fixed';
+
+/**
+ * Amount requested up front (a deposit / partial payment request), in cents. Never more than
+ * the total. Mirrors the deposit step of public.recalc_invoice.
+ */
+export function depositAmount(totalCents: number, type: DepositType, percent: number, fixedCents: number): number {
+  let d = 0;
+  if (type === 'percent') d = Number(roundDiv(BigInt(Math.round(totalCents)) * toMilli(percent), 100000n));
+  else if (type === 'fixed') d = Math.round(fixedCents || 0);
+  return Math.max(0, Math.min(d, totalCents));
+}
+
+/** What the client should pay now: the unpaid part of the deposit, or the whole balance once it's met. */
+export function amountDueNow(balanceCents: number, depositCents: number, paidCents: number): number {
+  const depositLeft = Math.max(0, depositCents - paidCents);
+  return depositLeft > 0 ? Math.min(depositLeft, balanceCents) : balanceCents;
+}

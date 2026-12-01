@@ -531,7 +531,7 @@ function OnlinePaymentsSection() {
   const [status, setStatus] = useState<{ configured: boolean; mode: string | null } | null | 'error'>(null);
 
   useEffect(() => {
-    if (IS_DEMO) return setStatus({ configured: false, mode: null });
+    if (IS_DEMO) return setStatus({ configured: true, mode: 'simulated' });
     fetch('/.netlify/functions/stripe-status')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setStatus)

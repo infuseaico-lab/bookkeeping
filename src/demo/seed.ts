@@ -59,7 +59,7 @@ export function seed(ownerId: string): DemoDb {
     default_payment_terms: 'net_30',
     default_notes: 'Thank you for your business!',
     default_terms: 'Payment due within the terms above. Bank transfer details on request.',
-    stripe_enabled: false,
+    stripe_enabled: true,
     theme: 'dark',
   };
 
@@ -155,6 +155,12 @@ export function seed(ownerId: string): DemoDb {
       discount_type: discount.type,
       discount_percent: discount.percent,
       discount_fixed_cents: 0,
+      // The newest invoice asks for a 30% deposit and lets the client pick an amount.
+      deposit_type: idx === plan.length - 3 ? 'percent' : 'none',
+      deposit_percent: idx === plan.length - 3 ? 30 : 0,
+      deposit_fixed_cents: 0,
+      deposit_cents: 0,
+      allow_partial_payments: idx === plan.length - 3,
       notes: account.default_notes,
       terms: account.default_terms,
       subtotal_cents: 0,

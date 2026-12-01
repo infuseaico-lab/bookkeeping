@@ -58,30 +58,28 @@ export default function ClientDetailPage() {
   };
 
   const remove = async () => {
-    if (client.invoice_count > 0) {
-      const ok = await confirm({
-        title: 'This client has invoices',
-        message: `${client.display_name} has ${client.invoice_count} invoice${client.invoice_count === 1 ? '' : 's'}, so it can't be deleted. Archive it instead to hide it while keeping its history.`,
-        confirmLabel: client.archived ? 'OK' : 'Archive instead',
-      });
-      if (ok && !client.archived) {
-        const { error } = await supabase.from('clients').update({ archived: true }).eq('id', client.id);
-        if (error) return toast(friendlyError(error), 'error');
-        toast('Client archived');
-        void load();
-      }
-      return;
-    }
+    const n = client.invoice_count;
     const ok = await confirm({
-      title: 'Delete client?',
-      message: `This permanently deletes ${client.display_name}. This cannot be undone.`,
-      confirmLabel: 'Delete client',
+      title: `Delete ${client.display_name}?`,
+      message:
+        n > 0 ? (
+          <>
+            <p>
+              This client has {n} invoice{n === 1 ? '' : 's'}
+              {payments.length ? ` and ${payments.length} payment${payments.length === 1 ? '' : 's'}` : ''}. Deleting the client deletes them too.
+            </p>
+            <p className="mt-2">This can’t be undone. To hide the client but keep its history, use Archive instead.</p>
+          </>
+        ) : (
+          `This permanently deletes ${client.display_name}. This can’t be undone.`
+        ),
+      confirmLabel: n > 0 ? `Delete client and ${n} invoice${n === 1 ? '' : 's'}` : 'Delete client',
       danger: true,
     });
     if (!ok) return;
-    const { error } = await supabase.from('clients').delete().eq('id', client.id);
+    const { error } = await supabase.rpc('delete_client', { p_client_id: client.id, p_with_invoices: n > 0 });
     if (error) return toast(friendlyError(error), 'error');
-    toast('Client deleted');
+    toast(`${client.display_name} deleted`);
     navigate('/clients');
   };
 

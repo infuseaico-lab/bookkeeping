@@ -119,17 +119,28 @@ export default function InvoiceDetailPage() {
     void load();
   };
 
-  const deleteDraft = async () => {
+  const deleteInvoice = async () => {
+    const paidCents = payments.reduce((n, p) => n + Number(p.amount_cents), 0);
     const ok = await confirm({
       title: `Delete ${inv.invoice_number}?`,
-      message: 'This permanently deletes the draft invoice. This cannot be undone.',
-      confirmLabel: 'Delete draft',
+      message: (
+        <>
+          <p>This permanently deletes the invoice and its line items.</p>
+          {payments.length > 0 && (
+            <p className="mt-2 font-medium text-rose-700">
+              Its {payments.length} payment{payments.length === 1 ? '' : 's'} ({fmt.money(paidCents)}) will be deleted too.
+            </p>
+          )}
+          <p className="mt-2">This can’t be undone.{!isDraft && !isVoid && payments.length === 0 ? ' To keep a record of it, void it instead.' : ''}</p>
+        </>
+      ),
+      confirmLabel: payments.length ? `Delete invoice and ${payments.length} payment${payments.length === 1 ? '' : 's'}` : 'Delete invoice',
       danger: true,
     });
     if (!ok) return;
     const { error } = await supabase.from('invoices').delete().eq('id', inv.id);
     if (error) return toast(friendlyError(error), 'error');
-    toast('Draft deleted');
+    toast(`${inv.invoice_number} deleted`);
     navigate('/invoices');
   };
 
@@ -172,7 +183,7 @@ export default function InvoiceDetailPage() {
                 },
                 { label: 'Duplicate', icon: 'copy', onClick: () => navigate(`/invoices/new?from=${inv.id}`) },
                 { label: 'Void invoice', icon: 'ban', onClick: voidInvoice, hidden: isVoid || isDraft, danger: true },
-                { label: 'Delete draft', icon: 'trash', onClick: deleteDraft, hidden: !isDraft, danger: true },
+                { label: 'Delete invoice', icon: 'trash', onClick: deleteInvoice, danger: true },
               ]}
             />
             {canPay && (
@@ -196,6 +207,12 @@ export default function InvoiceDetailPage() {
             <CardHeader title="Summary" />
             <dl className="space-y-2 px-5 py-4 text-sm">
               <SummaryRow label="Total" value={fmt.money(inv.total_cents)} />
+              {Number(inv.deposit_cents) > 0 && (
+                <SummaryRow
+                  label={Number(inv.amount_paid_cents) >= Number(inv.deposit_cents) ? 'Deposit requested (paid)' : 'Deposit requested'}
+                  value={fmt.money(inv.deposit_cents)}
+                />
+              )}
               <SummaryRow label="Paid" value={fmt.money(inv.amount_paid_cents)} />
               <SummaryRow label="Balance due" value={isVoid ? '—' : fmt.money(inv.balance_cents)} strong />
             </dl>
