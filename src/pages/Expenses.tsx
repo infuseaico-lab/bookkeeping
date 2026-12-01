@@ -79,6 +79,24 @@ export default function ExpensesPage() {
     return (expenses ?? []).filter((e) => (!category || e.category === category) && (!q || e.merchant.toLowerCase().includes(q) || e.description.toLowerCase().includes(q) || e.notes.toLowerCase().includes(q)));
   }, [expenses, category, search]);
 
+  // Column sorting for the table. Text columns start A→Z, date and amount start newest / largest first.
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'date', desc: true });
+  const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key === 'date' || key === 'amount' }));
+  const sorted = useMemo(() => {
+    const dir = sort.desc ? -1 : 1;
+    const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+    const byKey = (a: (typeof shown)[number], b: (typeof shown)[number]) =>
+      sort.key === 'date'
+        ? a.expense_date.localeCompare(b.expense_date)
+        : sort.key === 'merchant'
+          ? text(a.merchant || a.description, b.merchant || b.description)
+          : sort.key === 'category'
+            ? text(a.category, b.category)
+            : a.amount_cents - b.amount_cents;
+    // Ties keep the newest first.
+    return [...shown].sort((a, b) => byKey(a, b) * dir || b.expense_date.localeCompare(a.expense_date) || b.created_at.localeCompare(a.created_at));
+  }, [shown, sort]);
+
   const summary = useMemo(() => {
     const list = (expenses ?? []).filter((e) => !search.trim() || shown.includes(e));
     const cats = new Map<string, { cents: number; n: number }>();
@@ -327,14 +345,14 @@ export default function ExpensesPage() {
                       <th className="w-10 py-3 pl-4">
                         <SelectBox checked={allOn} onChange={(on) => selection.setAll(shown.map((e) => e.id), on)} label="Select all expenses shown" />
                       </th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Paid to</th>
-                      <th className="hidden px-4 py-3 md:table-cell">Category</th>
-                      <th className="px-4 py-3 text-right">Amount</th>
+                      <SortHeader label="Date" k="date" sort={sort} onSort={sortBy} />
+                      <SortHeader label="Paid to" k="merchant" sort={sort} onSort={sortBy} />
+                      <SortHeader label="Category" k="category" sort={sort} onSort={sortBy} className="hidden md:table-cell" />
+                      <SortHeader label="Amount" k="amount" sort={sort} onSort={sortBy} align="right" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {shown.slice(0, 1000).map((e) => (
+                    {sorted.slice(0, 1000).map((e) => (
                       <tr key={e.id} onClick={() => setEditing({ open: true, expense: e })} className={cx('cursor-pointer hover:bg-brand-50/50', selection.selected.has(e.id) && 'bg-brand-50/60')}>
                         <td className="w-10 py-2.5 pl-4" onClick={(ev) => ev.stopPropagation()}>
                           <SelectBox checked={selection.selected.has(e.id)} onChange={() => selection.toggle(e.id)} label={`Select ${e.merchant}`} />
@@ -409,5 +427,46 @@ export default function ExpensesPage() {
         }}
       />
     </>
+  );
+}
+
+type SortKey = 'date' | 'merchant' | 'category' | 'amount';
+
+/** A column title you can click to sort by it; click again to reverse. */
+function SortHeader({
+  label,
+  k,
+  sort,
+  onSort,
+  align = 'left',
+  className = '',
+}: {
+  label: string;
+  k: SortKey;
+  sort: { key: SortKey; desc: boolean };
+  onSort: (k: SortKey) => void;
+  align?: 'left' | 'right';
+  className?: string;
+}) {
+  const active = sort.key === k;
+  return (
+    <th className={cx('px-2 py-1.5', align === 'right' && 'text-right', className)} aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+      <button
+        type="button"
+        onClick={() => onSort(k)}
+        className={cx(
+          'group inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-medium hover:bg-slate-100 hover:text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500',
+          align === 'right' && 'flex-row-reverse',
+          active ? 'text-ink-900' : 'text-slate-500',
+        )}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon
+          name={active && !sort.desc ? 'chevron-up' : 'chevron-down'}
+          className={cx('h-3.5 w-3.5 transition-opacity', active ? 'opacity-100 text-brand-600' : 'opacity-0 group-hover:opacity-60')}
+        />
+      </button>
+    </th>
   );
 }
