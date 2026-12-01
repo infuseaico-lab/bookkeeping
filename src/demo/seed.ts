@@ -1,6 +1,8 @@
 /** Sample data for the demo build: a small design studio with a year of history, dated relative to today. */
 import { calcInvoice } from '../../shared/calc';
-import type { Account, Client, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, SavedItem, TaxRate } from '../../shared/types';
+import type { Account, Client, Expense, ExpenseImport, Invoice, InvoiceItem, Payment, PaymentMethod, PaymentTerms, SavedItem, TaxRate } from '../../shared/types';
+import { assignFingerprints } from '../../shared/expenses/statement';
+import { categorize, merchantName } from '../../shared/expenses/categorize';
 
 export type ItemRow = InvoiceItem & { id: string; invoice_id: string };
 export interface DemoDb {
@@ -11,6 +13,82 @@ export interface DemoDb {
   invoice_items: ItemRow[];
   payments: (Payment & { account_id: string })[];
   items: (SavedItem & { account_id: string })[];
+  expenses: (Expense & { account_id: string; updated_at: string })[];
+  expense_imports: (ExpenseImport & { account_id: string })[];
+  expense_rules: { id: string; account_id: string; match: string; category: string; created_at: string }[];
+}
+
+// Made-up statement lines for the sample studio (merchants are fictional).
+const SAMPLE_SPEND: [string, number][] = [
+  ['PURCHASE 0102 ADOBE *CREATIVE CLD ADOBE.LY/ENCA', 5999],
+  ['PURCHASE 0103 FIGMA MONTHLY FIGMA.COM CA', 4500],
+  ['PURCHASE 0104 GOOGLE *GSUITE BRIGHTL CC@GOOGLE.COM', 1440],
+  ['CHECKCARD 0105 TST* LARIMER CAFE DENVER CO 24137466 CKCD 5812 XXXXXXXXXXXX4421', 2365],
+  ['CHECKCARD 0106 SUMMIT FUEL 21 DENVER CO CKCD 5542 XXXXXXXXXXXX4421', 5410],
+  ['Zelle payment to Dana Ruiz Conf# k2p9qz1', 45000],
+  ['PURCHASE 0108 AMAZON MKTPL*2B7XK90 Amzn.com/billWA', 3899],
+  ['CHECKCARD 0109 PEAK PRINT SHOP DENVER CO CKCD 7338 XXXXXXXXXXXX4421', 12800],
+  ['CHECKCARD 0110 DENVER PARKING 16TH ST DENVER CO CKCD 7523 XXXXXXXXXXXX4421', 800],
+  ['PURCHASE 0111 VERIZON WRLS AUTOPAY 800-922-0204 NJ', 8520],
+  ['CHECKCARD 0112 KING SOOPERS 44 DENVER CO CKCD 5411 XXXXXXXXXXXX4421', 4733],
+  ['CHECKCARD 0113 TST* LARIMER CAFE DENVER CO 24137466 CKCD 5812 XXXXXXXXXXXX4421', 1890],
+  ['PURCHASE 0114 OPENAI *CHATGPT SUBSCR OPENAI.COM CA', 2000],
+  ['CHECKCARD 0115 MOUNTAIN VIEW PHOTO LAB BOULDER CO CKCD 7395 XXXXXXXXXXXX4421', 6450],
+  ['ONLINE TRANSFER TO SAV XXXXXX8812 REF #IB0QZK', 100000],
+  ['CHECKCARD 0116 FRONTIER AIRL 4223 DENVER CO CKCD 3381 XXXXXXXXXXXX4421', 18940],
+  ['CHECKCARD 0117 HOTEL VAIL LODGE VAIL CO CKCD 7011 XXXXXXXXXXXX4421', 31200],
+  ['MONTHLY MAINTENANCE FEE', 1600],
+  ['CHECKCARD 0118 STAPLES 0921 DENVER CO CKCD 5943 XXXXXXXXXXXX4421', 5612],
+  ['PURCHASE 0119 NETLIFY NETLIFY.COM CA', 1900],
+];
+
+function sampleExpenses(accountId: string, now: Date, nextId: (p: string) => string) {
+  const months = [2, 1]; // two full months back
+  const imports: (ExpenseImport & { account_id: string })[] = [];
+  const expenses: (Expense & { account_id: string; updated_at: string })[] = [];
+  for (const back of months) {
+    const start = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - back + 1, 0);
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const importId = nextId('e0000000');
+    const rows = assignFingerprints(
+      SAMPLE_SPEND.map(([description, cents], i) => ({
+        date: iso(new Date(start.getFullYear(), start.getMonth(), 2 + ((i * 3 + back) % (end.getDate() - 2)))),
+        description,
+        amount_cents: back === 1 ? cents : Math.round(cents * (0.85 + (i % 5) * 0.06)),
+        kind: 'debit' as const,
+      })),
+    );
+    rows.forEach((r) =>
+      expenses.push({
+        id: nextId('x0000000'),
+        account_id: accountId,
+        import_id: importId,
+        expense_date: r.date,
+        description: r.description,
+        merchant: merchantName(r.description),
+        amount_cents: r.amount_cents,
+        category: categorize(r.description).category,
+        notes: '',
+        fingerprint: `sample|${back}|${r.fingerprint}`,
+        created_at: `${iso(end)}T12:00:00.000Z`,
+        updated_at: `${iso(end)}T12:00:00.000Z`,
+      }),
+    );
+    imports.push({
+      id: importId,
+      account_id: accountId,
+      file_name: `statement-${iso(end)}.pdf`,
+      bank: 'Sample Bank',
+      account_last4: '4421',
+      period_start: iso(start),
+      period_end: iso(end),
+      transaction_count: rows.length,
+      total_cents: rows.reduce((s, r) => s + r.amount_cents, 0),
+      created_at: `${iso(end)}T12:00:00.000Z`,
+    });
+  }
+  return { imports, expenses };
 }
 
 let n = 0;
@@ -235,5 +313,17 @@ export function seed(ownerId: string): DemoDb {
     tax_rate_id: c.tax ? tax.id : null,
     tax2_rate_id: null,
   }));
-  return { accounts: [account], clients, tax_rates: taxRates, invoices, invoice_items: items, payments, items: savedItems };
+  const sample = sampleExpenses(accountId, now, id);
+  return {
+    accounts: [account],
+    clients,
+    tax_rates: taxRates,
+    invoices,
+    invoice_items: items,
+    payments,
+    items: savedItems,
+    expenses: sample.expenses,
+    expense_imports: sample.imports,
+    expense_rules: [],
+  };
 }

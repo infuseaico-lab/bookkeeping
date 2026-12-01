@@ -6,24 +6,11 @@ import { todayISO } from '../lib/dates';
 import { copyToClipboard } from '../lib/invoiceActions';
 import { clientsCsv, invoicesCsv, paymentsCsv, type ExportClient, type ExportInvoice, type ExportItem, type ExportPayment } from '../../shared/export/csv';
 import { useAccount } from '../context/AuthContext';
+import { fetchAll } from '../lib/fetchAll';
 import { useUI } from '../context/UIContext';
 import { Button, Card, Icon, Modal } from './ui';
 
 type What = 'clients' | 'invoices' | 'payments';
-const PAGE = 1000;
-
-/** Read every row of a query, 1,000 at a time (Supabase caps a single response). */
-async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    const rows = (data as T[]) ?? [];
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-  }
-}
-
 const EXPORTS: { what: What; title: string; description: string }[] = [
   { what: 'clients', title: 'Clients', description: 'Contact details, addresses and notes for every client, archived ones included.' },
   {

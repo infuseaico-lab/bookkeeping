@@ -12,6 +12,7 @@ interface ConfirmOptions {
   title: string;
   message: ReactNode;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
 }
 
@@ -54,7 +55,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
         <div className="text-sm text-slate-600">{confirmState?.message}</div>
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => close(false)}>
-            Cancel
+            {confirmState?.cancelLabel ?? 'Cancel'}
           </Button>
           <Button variant={confirmState?.danger ? 'danger' : 'primary'} onClick={() => close(true)} autoFocus>
             {confirmState?.confirmLabel ?? 'Confirm'}

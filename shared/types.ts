@@ -173,3 +173,29 @@ export interface SavedItem {
   tax_rate_id: string | null;
   tax2_rate_id: string | null;
 }
+
+export interface Expense {
+  id: string;
+  import_id: string | null;
+  expense_date: string;
+  description: string;
+  merchant: string;
+  amount_cents: number;
+  category: string;
+  notes: string;
+  fingerprint: string | null;
+  created_at: string;
+}
+
+/** One uploaded bank statement. */
+export interface ExpenseImport {
+  id: string;
+  file_name: string;
+  bank: string;
+  account_last4: string;
+  period_start: string | null;
+  period_end: string | null;
+  transaction_count: number;
+  total_cents: number;
+  created_at: string;
+}

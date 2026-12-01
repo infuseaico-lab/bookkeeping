@@ -164,6 +164,9 @@ const TABLES: Record<string, () => Row[]> = {
   invoice_items: () => db.invoice_items as unknown as Row[],
   payments: () => db.payments as unknown as Row[],
   items: () => db.items as unknown as Row[],
+  expenses: () => db.expenses as unknown as Row[],
+  expense_imports: () => db.expense_imports as unknown as Row[],
+  expense_rules: () => db.expense_rules as unknown as Row[],
   invoice_list: invoiceList,
   client_summary: clientSummary,
   payment_list: paymentList,
@@ -208,6 +211,8 @@ function test(row: Row, col: string, expr: string): boolean {
         .includes(String(v));
     case 'is':
       return val === 'null' ? v == null : String(v) === val;
+    case 'not':
+      return !test(row, col, val);
     case 'ilike': {
       const re = new RegExp(`^${val.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`, 'i');
       return re.test(String(v ?? ''));
@@ -274,7 +279,7 @@ function respondRows(rows: Row[], headers: Headers, status = 200): Response {
 // Writes
 // ---------------------------------------------------------------------------
 
-function insert(table: string, body: Row): Row {
+function insert(table: string, body: Row, merge = false): Row {
   const base = { id: uuid(), created_at: new Date().toISOString() };
   const account_id = db.accounts[0].id;
   switch (table) {
@@ -288,6 +293,32 @@ function insert(table: string, body: Row): Row {
       const t = { ...base, account_id, name: String(body.name), rate: Number(body.rate), number: String(body.number ?? '') } as TaxRate & { account_id: string };
       db.tax_rates.push(t);
       return t as unknown as Row;
+    }
+    case 'expense_imports': {
+      const imp = { ...base, account_id, file_name: '', bank: '', account_last4: '', period_start: null, period_end: null, transaction_count: 0, total_cents: 0, ...body };
+      db.expense_imports.push(imp as never);
+      return imp as unknown as Row;
+    }
+    case 'expenses': {
+      const fp = (body.fingerprint as string) || null;
+      if (fp && db.expenses.some((e) => e.fingerprint === fp))
+        throw new PgError('23505', 'duplicate key value violates unique constraint "expenses_fingerprint_unique"', 409);
+      if (!(Number(body.amount_cents) > 0)) throw new PgError('23514', 'new row violates check constraint "expenses_amount_cents_check"');
+      const e = { ...base, account_id, import_id: null, merchant: '', category: 'Uncategorized', notes: '', fingerprint: fp, updated_at: base.created_at, ...body, amount_cents: Number(body.amount_cents) };
+      db.expenses.push(e as never);
+      return e as unknown as Row;
+    }
+    case 'expense_rules': {
+      const match = String(body.match ?? '').trim();
+      const existing = db.expense_rules.find((r) => r.match === match);
+      if (existing) {
+        if (!merge) throw new PgError('23505', 'duplicate key value violates unique constraint "expense_rules_match_unique"', 409);
+        existing.category = String(body.category);
+        return existing as unknown as Row;
+      }
+      const r = { ...base, account_id, match, category: String(body.category) };
+      db.expense_rules.push(r);
+      return r as unknown as Row;
     }
     case 'items': {
       const name = String(body.name ?? '').trim();
@@ -351,6 +382,13 @@ function remove(table: string, rows: Row[]) {
     db.invoices.filter((i) => affected.has(i.id)).forEach(recalc);
   } else if (table === 'items') {
     db.items = db.items.filter((i) => !ids.has(i.id));
+  } else if (table === 'expense_imports') {
+    db.expense_imports = db.expense_imports.filter((i) => !ids.has(i.id));
+    db.expenses = db.expenses.filter((e) => !e.import_id || !ids.has(e.import_id)); // ON DELETE CASCADE
+  } else if (table === 'expenses') {
+    db.expenses = db.expenses.filter((e) => !ids.has(e.id));
+  } else if (table === 'expense_rules') {
+    db.expense_rules = db.expense_rules.filter((r) => !ids.has(r.id));
   } else if (table === 'tax_rates') {
     db.tax_rates = db.tax_rates.filter((t) => !ids.has(t.id));
     db.invoice_items.forEach((i) => ids.has(i.tax_rate_id) && (i.tax_rate_id = null));
@@ -522,7 +560,8 @@ export async function handleRequest(input: RequestInfo | URL, init?: RequestInit
       return respondRows(project(rows, params.get('select')), headers);
     }
     if (method === 'POST') {
-      const created = (Array.isArray(body) ? body : [body]).map((b: Row) => insert(table, b));
+      const merge = (headers.get('prefer') ?? '').includes('merge-duplicates');
+      const created = (Array.isArray(body) ? body : [body]).map((b: Row) => insert(table, b, merge));
       return wantsRows ? respondRows(created, headers, 201) : new Response(null, { status: 201 });
     }
     const targets = filterRows(TABLES[table](), params);

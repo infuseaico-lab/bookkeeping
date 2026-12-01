@@ -16,6 +16,7 @@ import PaymentsPage from './pages/Payments';
 import SettingsPage from './pages/Settings';
 import PublicInvoicePage from './pages/PublicInvoice';
 import ImportPage from './pages/Import';
+import ExpensesPage from './pages/Expenses';
 import FreshbooksCallbackPage from './pages/FreshbooksCallback';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="invoices/:id" element={<InvoiceDetailPage />} />
         <Route path="invoices/:id/edit" element={<InvoiceEditorPage />} />
         <Route path="payments" element={<PaymentsPage />} />
+        <Route path="expenses" element={<ExpensesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="import" element={<ImportPage />} />
       </Route>

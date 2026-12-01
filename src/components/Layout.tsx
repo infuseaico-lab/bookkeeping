@@ -9,6 +9,7 @@ const NAV = [
   { to: '/clients', label: 'Clients', icon: 'clients' },
   { to: '/invoices', label: 'Invoices', icon: 'invoices' },
   { to: '/payments', label: 'Payments', icon: 'payments' },
+  { to: '/expenses', label: 'Expenses', icon: 'receipt' },
 ];
 
 function Brand() {

@@ -330,6 +330,8 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
   archive: <path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4" />,
+  receipt: <path d="M5 3v18l2.5-1.5L10 21l2-1.5 2 1.5 2.5-1.5L19 21V3l-2.5 1.5L14 3l-2 1.5L10 3 7.5 4.5 5 3ZM9 9h6M9 13h6M9 17h3" />,
+  upload: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />,
 };
 
 export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS | string; className?: string }) {
