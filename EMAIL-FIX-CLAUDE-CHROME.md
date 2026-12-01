@@ -11,6 +11,7 @@
 - A slow mail server now shows a clear message instead of "Request failed (504)".
 
 Your job:
+- **Part 0:** check that the sending fix is live.
 - **Part A:** resend and confirm delivery.
 - **Part B:** only if ImprovMX still refuses it, ask ImprovMX support to review the domain, and set up the stopgap.
 - **Part C:** finish the go-live tests.
@@ -23,6 +24,17 @@ Your job:
 4. **Send at most two invoice/reminder emails in total in Parts A and B.** Each refused email counts against the new domain's reputation. Test emails (Settings → Email) don't count, but keep them to one or two as well.
 
 ---
+
+## Part 0 · Check the timeout fix (do this first)
+
+The "Invoice emails pass spam filters" version broke sending: every email timed out before reaching ImprovMX. The fix is commit **"Fix email timeouts: stop greeting the mail server as the sender's domain"**.
+
+1. Netlify → **suitebooks** → **Deploys**. ✅ That commit (or a newer one) is on top and **Published**. If not, **Trigger deploy → Deploy project** and wait for **Published**.
+2. suitebooks.online → **Settings → Email → Send test email**.
+   - ✅ "Test email sent to …" within a few seconds, ImprovMX Logs show it delivered, and it arrives in infuseaico@gmail.com. Go on to Part A.
+   - ❌ It still says "The mail server didn't answer in time": **stop**. Netlify → suitebooks → **Logs → Functions → email-settings**, and copy the newest entry that starts with **"SMTP failed"**, including all the `+0.0s …` lines under it. Those lines contain no passwords. Report them and send nothing else.
+
+**About the send limit:** the 7:34 resend never reached ImprovMX, so it doesn't count. Parts A and B together may still send **two** invoice emails.
 
 ## Part A · Resend with the new email (about 10 min)
 
