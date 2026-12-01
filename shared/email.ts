@@ -6,7 +6,7 @@ export type TemplateVars = Record<(typeof PLACEHOLDERS)[number], string>;
 export const DEFAULT_TEMPLATES = {
   invoice_subject: 'Invoice {invoice_number} from {business_name}',
   invoice_message:
-    'Hi {contact_name},\n\nHere is invoice {invoice_number} for {amount_due}, due {due_date}. You can view, download and pay it using the link below. A PDF copy is attached.\n\nThank you for your business!\n{business_name}',
+    'Hi {contact_name},\n\nHere is invoice {invoice_number} for {amount_due}, due {due_date}. A PDF copy is attached.\n\nThank you for your business!\n{business_name}',
   reminder_subject: 'Reminder: invoice {invoice_number} from {business_name}',
   reminder_message:
     'Hi {contact_name},\n\nA friendly reminder that {amount_due} on invoice {invoice_number} was due {due_date}. You can view and pay it using the link below.\n\nIf you have already paid, thank you, and please ignore this message.\n\n{business_name}',
