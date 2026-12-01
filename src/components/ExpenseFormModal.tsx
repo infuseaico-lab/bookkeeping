@@ -87,7 +87,7 @@ export default function ExpenseFormModal({
             On the statement: <span className="break-words text-slate-700">{expense.description}</span>
           </p>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
           <Input
             label="Paid to"
             required

@@ -23,7 +23,7 @@ export default function CategorySelect({
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const all = [...CATEGORIES, ...custom.filter((c) => !(CATEGORIES as readonly string[]).includes(c)).sort()];
-  const base = 'block w-full rounded-[10px] border-0 bg-surface px-2.5 py-2 text-sm text-ink-900 ring-1 ring-inset ring-slate-200 hover:ring-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500';
+  const base = 'block w-full rounded-[10px] border-0 bg-surface py-2 pl-2.5 pr-1 text-sm text-ink-900 ring-1 ring-inset ring-slate-200 hover:ring-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   if (adding) {
     const save = () => {

@@ -403,7 +403,7 @@ function InvoiceDefaultsSection() {
     <Section title="Invoice defaults" description="Pre-filled on every new invoice. You can change them per invoice.">
       <form onSubmit={submit} noValidate className="space-y-4">
         <FormError message={error} />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
           <Input label="Number prefix" {...bind('invoice_prefix')} error={errors.prefix} placeholder="INV-" />
           <Input label="Next number" inputMode="numeric" value={nextStr} onChange={(e) => setNextStr(e.target.value)} error={errors.next} hint={`Next invoice: ${preview}`} />
           <Select label="Default payment terms" {...bind('default_payment_terms')}>

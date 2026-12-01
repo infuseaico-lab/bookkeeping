@@ -53,8 +53,9 @@ export async function sendMail(mail: Mail): Promise<void> {
       secure: port === 465,
       auth: { user: env('SMTP_USER'), pass: env('SMTP_PASS') },
     });
+    let info: { accepted?: unknown[]; rejected?: unknown[]; response?: string; messageId?: string };
     try {
-      await transport.sendMail({
+      info = await transport.sendMail({
         from,
         to: mail.to,
         cc: mail.cc?.length ? mail.cc : undefined,
@@ -74,6 +75,12 @@ export async function sendMail(mail: Mail): Promise<void> {
           ? 'Your mail server refused the login. Check SMTP_USER and SMTP_PASS (Gmail and Outlook need an app password, not your normal password).'
           : `Your mail server couldn’t send the email: ${msg.slice(0, 160)}`,
       );
+    }
+    // The server can accept the login but refuse some recipients; don't report that as sent.
+    const rejected = (info.rejected ?? []).map(String);
+    console.log('SMTP accepted', { to: mail.to, accepted: info.accepted, rejected, response: info.response, messageId: info.messageId });
+    if (rejected.length) {
+      throw new HttpError(502, `Your mail server refused to send to ${rejected.join(', ')}. ${info.response ?? ''}`.trim());
     }
     return;
   }

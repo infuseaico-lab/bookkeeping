@@ -473,7 +473,7 @@ function InvoiceEditorPage() {
                 </div>
               )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
               <Input label="Invoice number" required value={form.invoice_number} onChange={(e) => setField('invoice_number', e.target.value)} error={errors.invoice_number} />
               <Input label="PO / Reference" value={form.po_number} onChange={(e) => setField('po_number', e.target.value)} />
               <Input label="Issue date" type="date" required value={form.issue_date} onChange={(e) => onIssueDate(e.target.value)} error={errors.issue_date} />
@@ -484,7 +484,7 @@ function InvoiceEditorPage() {
                   </option>
                 ))}
               </Select>
-              <Input label="Due date" type="date" required value={form.due_date} onChange={(e) => onDueDate(e.target.value)} error={errors.due_date} wrapperClassName="sm:col-span-2" />
+              <Input label="Due date" type="date" required value={form.due_date} onChange={(e) => onDueDate(e.target.value)} error={errors.due_date} wrapperClassName="col-span-full" />
             </div>
           </div>
         </Card>
@@ -600,7 +600,7 @@ function InvoiceEditorPage() {
             <div className="border-t border-slate-100 pt-4">
               <h3 className="text-[15px] font-semibold text-ink-900">Partial payment</h3>
               <p className="mt-0.5 text-sm text-slate-500">Ask for part of the total up front, or let the client decide how much to pay online.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid gap-3 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
                 <Select label="Request up front" value={form.deposit_type} onChange={(e) => setField('deposit_type', e.target.value as DepositType)}>
                   <option value="none">Nothing (full amount)</option>
                   <option value="percent">A percent of the total</option>

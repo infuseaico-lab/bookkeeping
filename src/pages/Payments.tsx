@@ -71,7 +71,7 @@ export default function PaymentsPage() {
       </div>
       <Card>
         <div className="border-b border-slate-100 p-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
             <FilterDate label="From" value={from} onChange={(v) => setParam('from', v)} />
             <FilterDate label="To" value={to} onChange={(v) => setParam('to', v)} />
             <ClientFilter clients={clients} value={clientId} onChange={(v) => setParam('client', v)} />

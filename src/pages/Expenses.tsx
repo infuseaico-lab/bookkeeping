@@ -190,6 +190,13 @@ export default function ExpensesPage() {
   const importLabel = (i: ExpenseImport) =>
     [i.bank || i.file_name, i.account_last4 && `••${i.account_last4}`, i.period_start && `${fmt.date(i.period_start)} to ${fmt.date(i.period_end)}`].filter(Boolean).join(', ');
 
+  // Shorter name for the Period dropdown, e.g. "Chase ••4421 · Nov 2026".
+  const importShort = (i: ExpenseImport) => {
+    const month = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    const span = i.period_start && i.period_end ? (month(i.period_start) === month(i.period_end) ? month(i.period_start) : `${month(i.period_start)} – ${month(i.period_end)}`) : '';
+    return [[i.bank || i.file_name, i.account_last4 && `••${i.account_last4}`].filter(Boolean).join(' '), span].filter(Boolean).join(' · ');
+  };
+
   const allOn = shown.length > 0 && shown.every((e) => selection.selected.has(e.id));
 
   return (
@@ -237,7 +244,7 @@ export default function ExpensesPage() {
                   <optgroup label="Statements">
                     {imports.map((i) => (
                       <option key={i.id} value={`import:${i.id}`}>
-                        {importLabel(i)}
+                        {importShort(i)}
                       </option>
                     ))}
                   </optgroup>
@@ -356,8 +363,8 @@ export default function ExpensesPage() {
                           <div className="truncate text-xs text-slate-500 md:hidden">{e.category}</div>
                           {e.notes && <div className="truncate text-xs text-slate-500">{e.notes}</div>}
                         </td>
-                        <td className="hidden w-60 px-4 py-1.5 md:table-cell" onClick={(ev) => ev.stopPropagation()}>
-                          <CategorySelect value={e.category} custom={custom} onChange={(c) => void changeCategory(e, c)} className={e.category === UNCATEGORIZED ? 'ring-amber-300' : ''} />
+                        <td className="hidden w-[17.5rem] px-4 py-1.5 md:table-cell" onClick={(ev) => ev.stopPropagation()}>
+                          <CategorySelect value={e.category} custom={custom} onChange={(c) => void changeCategory(e, c)} className={cx('min-w-[15.5rem]', e.category === UNCATEGORIZED && 'ring-amber-300')} />
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums text-ink-900">{fmt.money(e.amount_cents)}</td>
                       </tr>

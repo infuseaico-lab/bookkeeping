@@ -238,7 +238,7 @@ export default function InvoicesPage() {
               </Button>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
             <FilterSelect label="Status" value={status} onChange={(v) => setParam('status', v)}>
               <option value="">All statuses</option>
               <optgroup label="Totals">
