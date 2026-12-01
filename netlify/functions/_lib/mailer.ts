@@ -40,6 +40,25 @@ export function emailProvider(): { provider: Provider | null; fromAddress: strin
 const TIMEOUT_MESSAGE =
   'The mail server didn’t answer in time, so it’s unclear whether this email went out. Check the Emails panel and your email service’s logs before sending again.';
 
+/**
+ * Collects nodemailer's connection-level log lines (connecting, greeting, TLS, login result,
+ * accepted / refused) with timings, to print only when a send fails. Message contents and
+ * credentials are not part of these lines (debug output is off).
+ */
+function conversationLog() {
+  const t0 = Date.now();
+  const lines: string[] = [];
+  const add = (level: string) => (...args: unknown[]) => {
+    const parts = args.filter((a) => typeof a !== 'object' || a === null).map(String);
+    const fmt = parts.shift() ?? '';
+    let i = 0;
+    const text = fmt.replace(/%[sdj]/g, () => String(parts[i++] ?? ''));
+    if (lines.length < 60) lines.push(`+${((Date.now() - t0) / 1000).toFixed(1)}s ${level} ${text.slice(0, 200)}`);
+  };
+  const logger = { trace: add('trace'), debug: add('debug'), info: add('info'), warn: add('warn'), error: add('error'), fatal: add('fatal'), level: () => {} };
+  return { lines, logger: logger as unknown as import('nodemailer/lib/shared').Logger };
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new HttpError(504, TIMEOUT_MESSAGE)), ms);
@@ -67,7 +86,7 @@ export async function sendMail(mail: Mail): Promise<void> {
   }
   const from = fromHeader(mail.fromName, fromAddress);
   const timeoutMs = mail.timeoutMs ?? 9000;
-  const senderDomain = /@([^>\s]+)/.exec(fromAddress)?.[1]?.toLowerCase();
+  const smtpLog = conversationLog();
 
   if (provider === 'smtp') {
     const port = Number(env('SMTP_PORT') ?? 587);
@@ -76,12 +95,9 @@ export async function sendMail(mail: Mail): Promise<void> {
       port,
       secure: port === 465,
       auth: { user: env('SMTP_USER'), pass: env('SMTP_PASS') },
-      // Introduce ourselves with the sending domain, not the server's internal host name
-      // (an odd greeting name counts against the email in spam filters).
-      name: senderDomain,
-      connectionTimeout: 5000,
-      greetingTimeout: 5000,
-      socketTimeout: timeoutMs,
+      // Note: don't set `name` (the greeting host name) to the sender's domain. ImprovMX stalls
+      // connections whose greeting names a domain that doesn't point at the connecting server.
+      logger: smtpLog.logger,
     });
     let info: { accepted?: unknown[]; rejected?: unknown[]; response?: string; messageId?: string };
     try {
@@ -97,8 +113,9 @@ export async function sendMail(mail: Mail): Promise<void> {
         attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })),
       }), timeoutMs);
     } catch (e) {
+      // Show how far the conversation with the mail server got (no passwords or message text).
+      console.error('SMTP failed', (e as Error).message, '\n' + smtpLog.lines.join('\n'));
       if (e instanceof HttpError) throw e;
-      console.error('SMTP error', e);
       const msg = (e as Error).message ?? '';
       throw new HttpError(
         502,
